@@ -35,10 +35,13 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.core.credentials import get_database_password, set_database_password  # noqa: E402
 from app.core.database import STRICT_SQL_MODE, server_address  # noqa: E402
+from app.core.paths import bundle_directory, install_directory  # noqa: E402
 
-SQL_DIRECTORY = PROJECT_ROOT / "database"
-BACKUP_DIRECTORY = PROJECT_ROOT / "backups"
-DEFAULT_ENV_FILE = PROJECT_ROOT / "i.env"
+# Run from source these are all the project folder. In RBISetup.exe the SQL files are
+# inside the program and the user's files (i.env, backups) sit next to the .exe.
+SQL_DIRECTORY = bundle_directory() / "database"
+BACKUP_DIRECTORY = install_directory() / "backups"
+DEFAULT_ENV_FILE = install_directory() / "i.env"
 MYSQL_BIN = Path(os.environ.get("RBI_MYSQL_BIN", r"C:\xampp\mysql\bin"))
 
 SQL_FILES = (
@@ -316,7 +319,8 @@ def main() -> int:
     except SetupError as error:
         print(f"Setup failed: {error}")
         return 1
-    print("Done. Create the first Administrator with scripts\\create_admin.py")
+    print("Done. Start the application and create the first Administrator on screen "
+          "(or run: rbi_setup admin).")
     return 0
 
 

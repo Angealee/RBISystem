@@ -2,7 +2,7 @@
 
 A Windows desktop application for keeping a barangay's inhabitant records: households, residents, registrations, reports and an audit trail. Built with **Python 3.13 + PySide6** on a single **MariaDB** database (XAMPP). It is the final requirement for *Advanced Database*, so it shows database integrity, role-based access control, security and a tamper-proof audit trail, together with the data structures and algorithms behind it.
 
-**Status:** Phases 1 to 7 are built (database, sign-in, records, users and approvals, data structures and Algorithm Insights, dashboard and reports, audit log, backup and restore). Next: Phase 8 (hardening, `.exe` packaging, manual). Phase reports are in [`docs/`](docs/).
+**Status:** Version 1.0.0: all eight phases are built (database, sign-in, records, users and approvals, data structures and Algorithm Insights, dashboard and reports, audit log, backup and restore, hardening and packaging). Guides: [user manual](docs/USER_MANUAL.md), [installation of the packaged program](docs/INSTALL.md), [defense script](docs/DEFENSE_SCRIPT.md), [ERD](docs/rbi_erd_v2.svg). Phase reports are in [`docs/`](docs/).
 
 ## Features
 
@@ -26,6 +26,8 @@ A Windows desktop application for keeping a barangay's inhabitant records: house
 - Git (to clone)
 
 ## Install
+
+> **Packaged program (no Python needed):** build it with `scripts\build_exe.py` (see **Build the .exe** below) and follow [docs/INSTALL.md](docs/INSTALL.md). The steps here are for running from source.
 
 1. **MariaDB.** Install XAMPP and start **MySQL** in the XAMPP Control Panel. Set a password for every `root` account (a default XAMPP root has none). Recommended in `C:\xampp\mysql\bin\my.ini`, under `[mysqld]`, then restart MySQL:
 
@@ -87,6 +89,20 @@ On an empty database the app opens **Create the Administrator**. Do this right a
 
 Settings are in `%APPDATA%\RBI System\config.ini` (no passwords) and logs in `%APPDATA%\RBI System\logs\`. To try the idle lock quickly, set `idle_lock_minutes = 1` under `[security]`.
 
+## Build the .exe
+
+```powershell
+.venv\Scripts\python.exe scripts\build_exe.py
+```
+
+It uses PyInstaller to produce `dist\RBI-System-1.0.0\` (and a `.zip`) with `RBISystem\RBISystem.exe` (the application), `RBISetup\RBISetup.exe` (database, administrator, barangay name, demo data, defense demo) and the documents, then runs the built program's self-check. `dist\` and `build\` are not committed. Check any installation with `main.py --self-check` or `RBISystem.exe --self-check`.
+
+Before real use, replace the sample barangay name (reports print it):
+
+```powershell
+.venv\Scripts\python.exe scripts\set_barangay.py --region "Region III" --province Bulacan --city Malolos --barangay Sumapang
+```
+
 ## Roles
 
 | | Administrator | Standard User |
@@ -124,7 +140,7 @@ It asks for a password for a new `demo_admin` account. Then set `name = rbi_db_d
 .venv\Scripts\python.exe -m pytest
 ```
 
-Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_backup_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (479 tests) takes about 3 minutes and never touches `rbi_db`.
+Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_backup_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (501 tests) takes about 3 minutes and never touches `rbi_db`.
 
 ## How it is built
 
@@ -143,9 +159,9 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 | `app/algorithms/` | Searching, sorting, traversal, duplicate detection, benchmarks |
 | `app/exports/` | Charts, PDF and Excel files |
 | `database/` | SQL files in run order and notes ([`database/README.md`](database/README.md)) |
-| `scripts/` | Database setup, first administrator, demo data |
+| `scripts/` | Database setup, first administrator, barangay name, demo data, defense demo, ERD drawing, `.exe` build |
 | `tests/` | Unit and integration tests |
-| `docs/` | Phase reports and the first-version ERD |
+| `docs/` | Manual, installation guide, defense script, phase reports, ERD (`rbi_erd_v2.svg` is drawn from the real database by `scripts\draw_erd.py`) |
 | `schema.sql` | Original first-version schema, kept for reference |
 
 ## Security in short
@@ -156,6 +172,7 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 - Foreign keys are all `RESTRICT`; "delete" means archive; permanent delete is a procedure that re-checks the role and asks for the password.
 - Permissions are checked in the service layer against the live database, so a deactivated account or changed matrix applies at once.
 - Exports are audited, and Excel cells cannot carry formulas from typed names.
+- `scripts\defense_demo.py` (or `RBISetup.exe defense`) shows the application account being refused 17 forbidden actions, all rolled back. Tests also run injection payloads against every search box, check the Standard User against every administrative action, and scan the code for secrets.
 
 ## Do not commit or share
 
@@ -163,4 +180,4 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 
 ## Reports
 
-[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md): what was built, the choices made and what is not verified.
+[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md) · [Phase 8](docs/PHASE8_REPORT.md): what was built, the choices made and what is not verified.

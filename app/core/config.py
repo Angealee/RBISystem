@@ -15,6 +15,7 @@ from pathlib import Path
 
 APPLICATION_NAME = "Barangay Inhabitant Record Management System"
 APPLICATION_SHORT_NAME = "RBI System"
+APP_VERSION = "1.0.0"
 APP_DATABASE_ACCOUNT = "rbi_app"
 BACKUP_DATABASE_ACCOUNT = "rbi_backup"
 THEMES = ("light", "dark")

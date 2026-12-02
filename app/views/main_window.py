@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from app.core.config import APPLICATION_NAME, APPLICATION_SHORT_NAME
+from app.core.config import APP_VERSION, APPLICATION_NAME, APPLICATION_SHORT_NAME
 from app.views.theme import theme_button_text
 
 SIDEBAR_WIDTH = 230
@@ -74,6 +74,9 @@ class MainWindow(QMainWindow):
         if modules:
             self.select_module(modules[0][0])
         self.statusBar().showMessage(f"Signed in as {full_name}", STATUS_MILLISECONDS)
+        version = QLabel(f"{APPLICATION_SHORT_NAME} {APP_VERSION}")
+        version.setObjectName("muted")
+        self.statusBar().addPermanentWidget(version)
 
     def _build_sidebar(self, modules: Sequence[tuple[str, str, int]]) -> QFrame:
         sidebar = QFrame()
