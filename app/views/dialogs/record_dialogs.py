@@ -18,8 +18,8 @@ class ConfirmDialog(FormDialog):
     """Asks the user to confirm an action."""
 
     def __init__(self, title: str, message: str, action: str,
-                 parent: QWidget | None = None) -> None:
-        super().__init__(title, action, parent, width=440)
+                 parent: QWidget | None = None, danger: bool = False) -> None:
+        super().__init__(title, action, parent, width=440, danger=danger)
         self.add_note(message)
 
 
@@ -27,7 +27,7 @@ class ReasonDialog(FormDialog):
     """Asks why a record is being archived."""
 
     def __init__(self, title: str, message: str, parent: QWidget | None = None) -> None:
-        super().__init__(title, "Archive", parent, width=460)
+        super().__init__(title, "Archive", parent, width=460, danger=True)
         self.add_note(message)
         self.reason = QLineEdit()
         self.reason.setMaxLength(LIMITS["reason"])
@@ -39,8 +39,8 @@ class PasswordConfirmDialog(FormDialog):
     """Asks for the password before something sensitive or irreversible."""
 
     def __init__(self, title: str, warning: str, parent: QWidget | None = None,
-                 action: str = "Delete permanently") -> None:
-        super().__init__(title, action, parent, width=480)
+                 action: str = "Delete permanently", danger: bool = False) -> None:
+        super().__init__(title, action, parent, width=480, danger=danger)
         self.add_note(warning)
         self.password = PasswordField("Your password")
         self.add_row(("Enter your password to confirm", self.password))

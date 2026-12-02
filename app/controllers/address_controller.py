@@ -53,7 +53,7 @@ class AddressController(PageController):
                 ConfirmDialog(
                     f"Delete {noun}",
                     f"Permanently delete “{item.name}”? A {noun} that households use "
-                    "cannot be deleted.", "Delete", self.window()),
+                    "cannot be deleted.", "Delete", self.window(), danger=True),
                 self._submit_delete)
 
     def _submit_add(self) -> None:

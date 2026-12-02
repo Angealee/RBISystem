@@ -86,6 +86,16 @@ def _credential_store() -> str:
     return f"credential store: {type(keyring.get_keyring()).__name__}"
 
 
+def _app_font() -> str:
+    from PySide6.QtWidgets import QApplication
+    from app.views.theme import FONT_FAMILY, font_family, load_fonts
+    QApplication.instance() or QApplication(sys.argv)
+    missing = load_fonts()
+    if missing or font_family() != FONT_FAMILY:
+        raise RuntimeError("Inter could not be loaded: " + ", ".join(missing or [font_family()]))
+    return "Inter loaded (4 weights)"
+
+
 def _qt() -> str:
     from PySide6.QtWidgets import QApplication
     from app.views.login_view import LoginView
@@ -110,6 +120,7 @@ CHECKS: tuple[tuple[str, Callable[[], str]], ...] = (
     ("Password hashing", _passwords),
     ("Windows credential store", _credential_store),
     ("Qt screens", _qt),
+    ("Screen font", _app_font),
 )
 
 

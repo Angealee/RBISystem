@@ -138,7 +138,8 @@ class RecordController(PageController):
             PasswordConfirmDialog(
                 f"Delete {self.noun} permanently",
                 f"{self.label_of(row)} will be removed from the database. This cannot be "
-                "undone. The audit trail keeps a copy of what was deleted.", self.window()),
+                "undone. The audit trail keeps a copy of what was deleted.", self.window(),
+                danger=True),
             self._submit_purge)
 
     def _submit_purge(self) -> None:

@@ -62,6 +62,7 @@ class FormDialog(QDialog):
         submit_text: str | None = "Save",
         parent: QWidget | None = None,
         width: int = 520,
+        danger: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -105,11 +106,18 @@ class FormDialog(QDialog):
         self.submit_button: QPushButton | None = None
         if submit_text:
             self.submit_button = QPushButton(submit_text)
-            self.submit_button.setObjectName("primary")
+            # A destructive confirmation is red; everything else is the teal primary.
+            self.submit_button.setObjectName("danger" if danger else "primary")
             self.submit_button.setDefault(True)
             self.submit_button.clicked.connect(self._submit)
             buttons.addWidget(self.submit_button)
         layout.addLayout(buttons)
+
+    def set_danger(self, danger: bool) -> None:
+        """Summary: Show the main button as destructive (red) or normal (teal)."""
+        if self.submit_button is not None:
+            self.submit_button.setObjectName("danger" if danger else "primary")
+            refresh_style(self.submit_button)
 
     def add_action_button(self, text: str) -> QPushButton:
         """Summary: Add another button to the left of Cancel (for example Reject)."""

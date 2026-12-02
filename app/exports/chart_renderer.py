@@ -17,14 +17,30 @@ from dataclasses import dataclass
 from datetime import date
 from io import BytesIO
 
+import matplotlib
+from matplotlib import font_manager
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 
+from app.core.paths import bundle_directory
 from app.models.reports import CivilCount, MonthCount, PyramidRow, ZoneCount
 
 FIGURE_WIDTH_INCHES = 6.4
 FIGURE_HEIGHT_INCHES = 3.6
 DPI = 170
+CHART_FONTS = bundle_directory() / "app" / "views" / "assets" / "fonts"
+
+
+def _use_app_font() -> None:
+    """Draw chart text in Inter, like the screens; DejaVu Sans when Inter is missing."""
+    found = False
+    for path in sorted(CHART_FONTS.glob("Inter-*.ttf")):
+        font_manager.fontManager.addfont(str(path))
+        found = True
+    matplotlib.rcParams["font.family"] = ["Inter", "DejaVu Sans"] if found else ["DejaVu Sans"]
+
+
+_use_app_font()
 MAXIMUM_ZONES_SHOWN = 12
 BANDS = tuple(f"{start}-{start + 4}" for start in range(0, 80, 5)) + ("80+",)
 
@@ -42,8 +58,8 @@ class ChartTheme:
 
 
 THEMES = {
-    "light": ChartTheme("#ffffff", "#06222e", "#52707d", "#e3edf0", "#2a78d6", "#eb6834"),
-    "dark": ChartTheme("#13252e", "#e5f0f3", "#93aeb8", "#294652", "#3987e5", "#d95926"),
+    "light": ChartTheme("#ffffff", "#0f1a1f", "#56656c", "#e2e8eb", "#2a78d6", "#eb6834"),
+    "dark": ChartTheme("#121c20", "#e6eef0", "#97a8ae", "#25343a", "#3987e5", "#d95926"),
 }
 
 

@@ -98,6 +98,12 @@ class StatusDialog(FormDialog):
             self.status.addItem(f"{status.value} — {STATUS_HELP[status]}", status.value)
         select_data(self.status, current.value)
         self.add_row(("Status", self.status))
+        # Blocking an account is shown as a destructive change.
+        self.status.currentIndexChanged.connect(self._status_changed)
+        self._status_changed()
+
+    def _status_changed(self) -> None:
+        self.set_danger(self.status.currentData() != AccountStatus.ACTIVE.value)
 
     def chosen_status(self) -> str:
         """Summary: The chosen status value."""

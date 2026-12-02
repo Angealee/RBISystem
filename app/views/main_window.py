@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
             button.setObjectName("navButton")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # no focus ring after a mouse click
             button.setProperty("module", key)
             group.addButton(button)
             layout.addWidget(button)

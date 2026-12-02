@@ -13,7 +13,7 @@ class RestoreDialog(FormDialog):
     """Shows what will happen and asks for the three confirmations a restore needs."""
 
     def __init__(self, backup: BackupInfo, parent: QWidget | None = None) -> None:
-        super().__init__("Restore a backup", "Restore", parent, width=560)
+        super().__init__("Restore a backup", "Restore", parent, width=560, danger=True)
         made = "" if backup.created_at is None else f" made on {backup.created_at:%Y-%m-%d at %H:%M}"
         self.add_note(
             f"Restore {backup.name}{made}, with {backup.rows:,} rows.\n\n"

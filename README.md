@@ -181,3 +181,7 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 ## Reports
 
 [Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md) · [Phase 8](docs/PHASE8_REPORT.md) · [Phase 9](docs/PHASE9_REPORT.md): what was built, the choices made and what is not verified.
+
+## Third-party assets
+
+The screens use the **Inter** font by The Inter Project Authors (https://github.com/rsms/inter), bundled in `app/views/assets/fonts/` under the SIL Open Font License 1.1 (`OFL.txt` in the same folder). PDF reports use DejaVu Sans, shipped with matplotlib.

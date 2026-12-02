@@ -28,7 +28,7 @@ class PasswordField(QWidget):
         self.toggle.setCheckable(True)
         self.toggle.setAutoDefault(False)
         self.toggle.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.toggle.setFixedWidth(62)
+        self.toggle.setFixedWidth(76)   # room for "Show" and "Hide" in the 14 px font
         self.toggle.toggled.connect(self._set_visible_text)
         layout.addWidget(self.toggle)
         self.setFocusProxy(self.input)

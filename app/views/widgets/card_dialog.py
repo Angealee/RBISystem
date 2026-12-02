@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from app.core.config import APPLICATION_SHORT_NAME
 from app.views.theme import refresh_style, theme_button_text
+from app.views.widgets.elevation import apply_elevation
 
 
 class CardDialog(QDialog):
@@ -51,6 +52,7 @@ class CardDialog(QDialog):
         self.card = QFrame()
         self.card.setObjectName("card")
         self.card.setFixedWidth(card_width)
+        apply_elevation(self.card, 2)
         self._card_width = card_width
         layout = QVBoxLayout(self.card)
         layout.setContentsMargins(28, 22, 28, 22)
