@@ -97,11 +97,11 @@ class RecordController(PageController):
                 self.handle(action)
                 return
 
-    def finish(self, message: str) -> None:
-        """Summary: Close the dialog, reload and confirm."""
+    def finish(self, message: str, action: tuple | None = None) -> None:
+        """Summary: Close the dialog, reload and confirm (optionally with an action)."""
         self.close_dialog()
         self.refresh()
-        self.page.show_info(message)
+        self.page.show_info(message, action)
 
     # ------------------------------------------------------------
     # Archive, restore, purge, history
@@ -119,7 +119,17 @@ class RecordController(PageController):
         if self.attempt(
             lambda: self.service().archive(self._target_id, dialog.reason.text()), dialog
         ):
-            self.finish(f"The {self.noun} was archived.")
+            undo = None
+            if self.session.can(self.restore_permission):
+                self._archived_id = self._target_id
+                undo = ("Undo", self.undo_archive)
+            self.finish(f"The {self.noun} was archived.", undo)
+
+    def undo_archive(self) -> None:
+        """Summary: Restore the record that was just archived."""
+        if self.attempt(lambda: self.service().restore(self._archived_id)):
+            self.refresh()
+            self.page.show_info(f"The {self.noun} was restored.")
 
     def restore_record(self, row) -> None:
         self.open_dialog(

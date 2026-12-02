@@ -29,3 +29,5 @@ class HouseholdsPage(RecordsPage):
     def __init__(self) -> None:
         super().__init__(
             COLUMNS, ACTIONS, "Search by number, street or family name", "number")
+        self.empty_title = "No households yet"
+        self.empty_hint = "Register the first household to start the records."

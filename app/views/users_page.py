@@ -53,6 +53,8 @@ class AccountsPage(RecordsPage):
             ACCOUNT_COLUMNS, ACCOUNT_ACTIONS, "Search by username, name or e-mail", "username",
             group_label="All roles", group_field="role_id", statuses=ACCOUNT_STATUSES,
             margins=0)
+        self.empty_title = "No accounts"
+        self.empty_hint = ""
 
 
 class PermissionsTab(QWidget):

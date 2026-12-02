@@ -21,22 +21,40 @@ ARCHIVE_STATUSES = (("Active records", False), ("Archived records", True))
 
 
 class MessageLine(QLabel):
-    """A one-line status message, hidden when empty."""
+    """The page's latest message, shown as a toast over the main window.
+
+    Detailed:
+        The label keeps the text and kind (object name), which is what tests and
+        the smoke test read. Inside the main window it stays hidden and the
+        message appears as a toast; a page shown on its own shows the label.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.setWordWrap(True)
         self.hide()
 
-    def show_message(self, text: str, kind: str) -> None:
+    def _toasts(self):
+        return getattr(self.window(), "toasts", None)
+
+    def show_message(self, text: str, kind: str, action: tuple | None = None) -> None:
         self.setObjectName(kind)
         refresh_style(self)
         self.setText(text)
-        self.show()
+        toasts = self._toasts()
+        if toasts is None:
+            self.show()
+            return
+        self.hide()
+        toasts.show(text, "error" if kind == "error" else "success",
+                    *(action or (None, None)), source=self)
 
     def clear_message(self) -> None:
         self.clear()
         self.hide()
+        toasts = self._toasts()
+        if toasts is not None:
+            toasts.dismiss_errors(source=self)
 
 
 class RecordsPage(QWidget):
@@ -80,6 +98,7 @@ class RecordsPage(QWidget):
         self.setObjectName("page")
         self._page = 1
         self._group_field = group_field
+        self.empty_title, self.empty_hint = "Nothing here yet", ""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(margins, 16, margins, 14)
         layout.setSpacing(10)
@@ -209,8 +228,42 @@ class RecordsPage(QWidget):
     def set_result(self, result: Page) -> None:
         """Summary: Show one page of records."""
         self._page = result.page
+        self._describe_empty()
         self.table.set_rows(result.items)
         self.pager.set_state(result.page, result.page_count, result.total)
+
+    def _describe_empty(self) -> None:
+        """Summary: Say why the list is empty and offer the way forward."""
+        searching = bool(self.search_input.text().strip() or self.group_filter.currentData()
+                         or (self.sex_filter is not None and self.sex_filter.currentData()))
+        if searching:
+            self.table.empty.describe(
+                "No matches", "Nothing fits your search or filters.", "Clear filters",
+                self.clear_filters)
+            return
+        if self.status_filter.currentData() is True:
+            self.table.empty.describe("No archived records",
+                                      "Archived records appear here and can be restored.")
+            return
+        add = self.action_buttons.get("add")
+        offered = add is not None and not add.isHidden()
+        self.table.empty.describe(
+            self.empty_title, self.empty_hint, add.text() if offered else "",
+            add.click if offered else None)
+
+    def clear_filters(self) -> None:
+        """Summary: Show everything again."""
+        boxes = [self.search_input, self.group_filter, self.sex_filter]
+        for box in boxes:
+            if box is None:
+                continue
+            box.blockSignals(True)
+            if box is self.search_input:
+                box.clear()
+            else:
+                box.setCurrentIndex(0)
+            box.blockSignals(False)
+        self._filters_changed()
 
     def set_action(self, key: str, visible: bool, enabled: bool = True) -> None:
         """Summary: Show or hide, enable or disable an action button."""
@@ -221,8 +274,9 @@ class RecordsPage(QWidget):
     def show_error(self, text: str) -> None:
         self.message_line.show_message(text, "error")
 
-    def show_info(self, text: str) -> None:
-        self.message_line.show_message(text, "info")
+    def show_info(self, text: str, action: tuple | None = None) -> None:
+        """Summary: Say what happened; `action` is (button text, callback), e.g. Undo."""
+        self.message_line.show_message(text, "info", action)
 
     def clear_message(self) -> None:
         self.message_line.clear_message()

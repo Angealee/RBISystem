@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 from app.core.config import APPLICATION_SHORT_NAME
 from app.views.theme import refresh_style, theme_button_text
 from app.views.widgets.elevation import apply_elevation
+from app.views.widgets.field_marks import attach_note, mark_problems
 
 
 class CardDialog(QDialog):
@@ -76,6 +77,8 @@ class CardDialog(QDialog):
         self.message_label = QLabel()
         self.message_label.setWordWrap(True)
         self.message_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.message_label.setProperty("banner", True)
+        self.message_label.setContentsMargins(12, 10, 12, 10)
         self.message_label.hide()
         layout.addWidget(self.message_label)
 
@@ -108,6 +111,7 @@ class CardDialog(QDialog):
         label.setBuddy(widget)
         target.addWidget(label)
         target.addWidget(widget)
+        target.addWidget(attach_note(text, widget))
 
     def add_button(self, text: str, primary: bool = False) -> QPushButton:
         """Summary: Add a button; the primary one also answers the Enter key."""
@@ -144,6 +148,8 @@ class CardDialog(QDialog):
         refresh_style(self.message_label)
         self.message_label.setText(text)
         self.message_label.show()
+        if kind == "error":
+            mark_problems(self.card, text)
         self._fit_card()
 
     def _fit_card(self) -> None:

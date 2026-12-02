@@ -44,6 +44,8 @@ class RegistrationsPage(RecordsPage):
         super().__init__(
             COLUMNS, ACTIONS, "Search by name or household number", "submitted",
             group_label=None, statuses=STATUSES)
+        self.empty_title = "Nothing is waiting"
+        self.empty_hint = "New registrations from staff appear here."
         self.queue_label = QLabel()
         self.queue_label.setObjectName("muted")
         self.queue_label.hide()

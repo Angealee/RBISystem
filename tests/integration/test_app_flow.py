@@ -118,7 +118,7 @@ def test_first_run_sign_in_lock_and_sign_out(start_app, settings):
     view.confirmation_input.set_text(new_password)
     view.save_button.click()
     assert main.password_controller is None
-    assert app.window.statusBar().currentMessage() == "Password changed."
+    assert [t.text for t in app.window.toasts.toasts][-1] == "Password changed."
 
     # Theme is applied and remembered
     app.window.account_menu.theme_action.trigger()

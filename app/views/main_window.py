@@ -12,10 +12,10 @@ from app.core.config import APP_VERSION, APPLICATION_NAME, APPLICATION_SHORT_NAM
 from app.views.theme import PALETTES
 from app.views.widgets.account_menu import AccountMenu
 from app.views.widgets.sidebar import Sidebar, SidebarItem
+from app.views.widgets.toast import ToastManager
 
 COMPACT_WIDTH = 1100      # below this the sidebar becomes an icon rail (small or scaled screens)
 MINIMUM_WIDTH, MINIMUM_HEIGHT = 900, 480
-STATUS_MILLISECONDS = 6000
 
 # (key, title, delivery phase) or (key, title, delivery phase, group, icon)
 ModuleSpec = tuple
@@ -94,6 +94,7 @@ class MainWindow(QMainWindow):
             self.pages.addWidget(page)
         if modules:
             self.select_module(modules[0][0])
+        self.toasts = ToastManager(central)
         version = QLabel(f"{APPLICATION_SHORT_NAME} {APP_VERSION}")
         version.setObjectName("muted")
         self.statusBar().addPermanentWidget(version)
@@ -165,6 +166,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------
     def select_module(self, key: str) -> None:
         """Summary: Show a module's page and highlight its sidebar entry."""
+        if getattr(self, "toasts", None) is not None:
+            self.toasts.dismiss_errors()          # an old page's error is no longer relevant
         self.sidebar.select(key)
         self.pages.setCurrentWidget(self._pages[key])
         self.page_title.setText(self._titles[key])
@@ -235,8 +238,8 @@ class MainWindow(QMainWindow):
             self.pages.setFocus()
 
     def show_notice(self, text: str) -> None:
-        """Summary: Show a short message in the status bar."""
-        self.statusBar().showMessage(text, STATUS_MILLISECONDS)
+        """Summary: Show a short success message."""
+        self.toasts.show(text, "success")
 
     def closeEvent(self, event: QCloseEvent) -> None:
         event.ignore()

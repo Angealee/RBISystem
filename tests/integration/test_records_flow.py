@@ -164,3 +164,25 @@ def test_losing_access_is_shown_on_the_page(open_app, records_world, root_db_rec
         assert "not allowed" in page.message_line.text()
     finally:
         root_db_records("Active", records_world.staff.user_id)
+
+
+def test_archiving_offers_undo_that_restores_the_record(open_app, admin):
+    from tests.integration.helpers import household_form, resident_form
+    household_id = admin.households.create(household_form(admin.database)).household_id
+    resident_id = admin.inhabitants.add(household_id, resident_form(
+        last_name="Undo" + letters(6), relationship_to_head="Head")).record_id
+    name = admin.inhabitants.get(resident_id).last_name
+
+    app = open_app("admin")
+    residents = _go(app, "inhabitants")
+    _find(residents, name)
+    dialog = _press(residents, "archive")
+    dialog.reason.setText("Undo test")
+    dialog.submit_button.click()
+    toast = app.window.toasts.toasts[-1]
+    assert toast.action_button.text() == "Undo" and "was archived" in toast.text
+    assert admin.inhabitants.get(resident_id).archived_at is not None
+
+    toast.action_button.click()
+    assert admin.inhabitants.get(resident_id).archived_at is None
+    assert "was restored" in residents.page.message_line.text()

@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableView, QWidget,
 )
 
+from app.views.widgets.empty_state import EmptyState
+
 EMPTY_CELL = "—"
 
 
@@ -103,6 +105,12 @@ class RecordTable(QTableView):
         self.selectionModel().selectionChanged.connect(self._selection_moved)
         self.doubleClicked.connect(self._double_clicked)
         self._show_sort()
+        self.empty = EmptyState(self.viewport())
+        self.empty.describe("Nothing to show")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.empty.setGeometry(self.viewport().rect())
 
     def selected(self) -> Any | None:
         """Summary: The highlighted record, or None."""
@@ -114,6 +122,8 @@ class RecordTable(QTableView):
         previous = self.selected()
         wanted = _record_identity(previous) if previous is not None else None
         self.records.set_rows(rows)
+        self.empty.setGeometry(self.viewport().rect())
+        self.empty.setVisible(not self.records.rows)
         if wanted is not None:
             for position, record in enumerate(self.records.rows):
                 if _record_identity(record) == wanted:

@@ -148,6 +148,22 @@ QLabel#pillInfo {{ background: {info_soft}; color: {info_soft_text}; border-radi
 
 QLabel#badge[rail="true"] {{ padding: 0 5px; font-size: 11px; }}
 
+/* ---- Toasts and form banners ---- */
+QFrame#toast {{ background: {surface_raised}; border: 1px solid {border}; border-left: 4px solid {success}; border-radius: 8px; }}
+QFrame#toast[kind="info"] {{ border-left-color: {info}; }}
+QFrame#toast[kind="warning"] {{ border-left-color: {warning}; }}
+QFrame#toast[kind="error"] {{ border-left-color: {danger}; }}
+QLabel#toastText {{ color: {text}; }}
+QPushButton#toastClose {{ background: transparent; border: 1px solid transparent; color: {muted}; padding: 0 6px; min-height: 22px; font-size: 18px; }}
+QPushButton#toastClose:hover {{ color: {text}; background: {surface_hover}; }}
+QPushButton#toastClose:focus {{ border: 1px solid {focus}; padding: 0 6px; }}
+QLabel#error[banner="true"] {{ background: {danger_soft}; color: {danger_soft_text}; border-radius: 8px; }}
+QLabel#info[banner="true"] {{ background: {success_soft}; color: {success_soft_text}; border-radius: 8px; }}
+QLabel#fieldError {{ color: {danger}; font-size: 12px; }}
+
+/* ---- Empty lists ---- */
+QLabel#emptyTitle {{ font-size: 16px; font-weight: 600; color: {text}; }}
+
 /* ---- Surfaces ---- */
 QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
 QFrame#tile {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}

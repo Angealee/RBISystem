@@ -77,7 +77,7 @@ def run_smoke_test(folder: Path) -> int:
             picture.save(str(folder / f"{theme}_{key}.png"))
             page = getattr(pages.get(key), "page", None)
             message = getattr(page, "message_line", None)
-            shown = "" if message is None or message.isHidden() else message.text()
+            shown = "" if message is None else message.text()
             ok = not picture.isNull() and not (message is not None and message.objectName() == "error"
                                                and shown)
             record(ok, f"{theme} {key}" + ("" if ok else f": {shown}"))

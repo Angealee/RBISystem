@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.views.theme import refresh_style
+from app.views.widgets.field_marks import attach_note, mark_problems
 
 
 def labelled(text: str, widget: QWidget) -> QVBoxLayout:
@@ -18,6 +19,7 @@ def labelled(text: str, widget: QWidget) -> QVBoxLayout:
     label.setBuddy(widget)
     column.addWidget(label)
     column.addWidget(widget)
+    column.addWidget(attach_note(text, widget))
     return column
 
 
@@ -76,6 +78,14 @@ class FormDialog(QDialog):
         heading.setObjectName("pageTitle")
         layout.addWidget(heading)
 
+        self.message_label = QLabel()
+        self.message_label.setWordWrap(True)
+        self.message_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.message_label.setProperty("banner", True)   # a toast that pushes the form down
+        self.message_label.setContentsMargins(12, 10, 12, 10)  # counted in the wrapped height
+        self.message_label.hide()
+        layout.addWidget(self.message_label)
+
         # The fields sit in a scroll area, so on a small or highly scaled screen (for example
         # 1366x768 at 150%) a tall form scrolls instead of being cut off.
         self.body = QVBoxLayout()
@@ -90,11 +100,6 @@ class FormDialog(QDialog):
         self._scroll.setWidget(self._content)
         layout.addWidget(self._scroll, 1)
 
-        self.message_label = QLabel()
-        self.message_label.setWordWrap(True)
-        self.message_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.message_label.hide()
-        layout.addWidget(self.message_label)
 
         buttons = QHBoxLayout()
         self.button_row = buttons
@@ -145,6 +150,7 @@ class FormDialog(QDialog):
         refresh_style(self.message_label)
         self.message_label.setText(text)
         self.message_label.show()
+        mark_problems(self._content, text)
         self.fit_height()
 
     def clear_message(self) -> None:

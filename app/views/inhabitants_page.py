@@ -29,3 +29,5 @@ class InhabitantsPage(RecordsPage):
     def __init__(self) -> None:
         super().__init__(
             COLUMNS, ACTIONS, "Search by name or household number", "name", sex_filter=True)
+        self.empty_title = "No residents yet"
+        self.empty_hint = "Add a resident to a household to start the records."
