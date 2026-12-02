@@ -1,22 +1,24 @@
-"""Main window: sidebar on the left, header and page on the right."""
+"""Main window: sidebar on the left, top bar and page on the right."""
 
 from collections.abc import Sequence
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from app.core.config import APP_VERSION, APPLICATION_NAME, APPLICATION_SHORT_NAME
-from app.views.theme import refresh_style, theme_button_text
+from app.views.theme import PALETTES
+from app.views.widgets.account_menu import AccountMenu
+from app.views.widgets.sidebar import Sidebar, SidebarItem
 
-SIDEBAR_WIDTH = 230
-COMPACT_SIDEBAR_WIDTH = 188
-COMPACT_WIDTH = 1100      # below this the header and sidebar shrink (small or scaled screens)
+COMPACT_WIDTH = 1100      # below this the sidebar becomes an icon rail (small or scaled screens)
 MINIMUM_WIDTH, MINIMUM_HEIGHT = 900, 480
 STATUS_MILLISECONDS = 6000
+
+# (key, title, delivery phase) or (key, title, delivery phase, group, icon)
+ModuleSpec = tuple
 
 
 class MainWindow(QMainWindow):
@@ -24,8 +26,10 @@ class MainWindow(QMainWindow):
 
     Detailed:
         Which modules appear is decided by the controller from the user's
-        permissions. Until a module is built, its page names the phase that
-        delivers it. Closing the window is handled by the controller.
+        permissions. The sidebar groups them and can collapse to an icon rail
+        (by choice, and always in a narrow window). The top bar holds Back and
+        Forward, the page title and one account menu. Until a module is built,
+        its page names the phase that delivers it.
     """
 
     theme_toggle_requested = Signal()
@@ -35,31 +39,30 @@ class MainWindow(QMainWindow):
     module_selected = Signal(str)
     back_requested = Signal()
     forward_requested = Signal()
+    sidebar_collapse_changed = Signal(bool)   # the user's choice, to be remembered
 
-    def __init__(
-        self, full_name: str, role_name: str, modules: Sequence[tuple[str, str, int]]
-    ) -> None:
+    def __init__(self, full_name: str, role_name: str, modules: Sequence[ModuleSpec]) -> None:
         """Summary: Build the window.
 
         Args:
-            full_name: Shown in the header.
-            role_name: Shown beside the name.
-            modules: (key, title, delivery phase) of each visible module.
+            full_name: Shown in the account menu.
+            role_name: Shown under the name.
+            modules: One entry per visible module: (key, title, phase[, group, icon]).
         """
         super().__init__()
         self.setWindowTitle(f"{APPLICATION_SHORT_NAME} — {APPLICATION_NAME}")
-        available = (QGuiApplication.primaryScreen().availableGeometry()
-                     if QGuiApplication.primaryScreen() else None)
+        screen = QGuiApplication.primaryScreen()
         width, height = 1180, 740
-        if available is not None:        # never open bigger than the screen
-            width, height = min(width, int(available.width() * 0.96)), min(height, int(available.height() * 0.96))
+        if screen is not None:        # never open bigger than the screen
+            available = screen.availableGeometry()
+            width = min(width, int(available.width() * 0.96))
+            height = min(height, int(available.height() * 0.96))
         self.resize(width, height)
         self.setMinimumSize(MINIMUM_WIDTH, MINIMUM_HEIGHT)
 
-        self._compact = False
         self._theme = "light"
-        self.nav_buttons: dict[str, QPushButton] = {}
-        self._titles: dict[str, str] = {}
+        self._collapsed_by_choice = False
+        self._titles = {spec[0]: spec[1] for spec in modules}
         self._pages: dict[str, QWidget] = {}
 
         central = QWidget()
@@ -69,103 +72,71 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
         self.setCentralWidget(central)
 
-        layout.addWidget(self._build_sidebar(modules))
+        self.sidebar = Sidebar([
+            SidebarItem(spec[0], spec[1], spec[3] if len(spec) > 3 else "",
+                        spec[4] if len(spec) > 4 else "") for spec in modules])
+        self.nav_buttons = self.sidebar.buttons
+        self.sidebar.module_selected.connect(self.select_module)
+        self.sidebar.collapse_requested.connect(self._collapse_chosen)
+        layout.addWidget(self.sidebar)
+
         right = QVBoxLayout()
         right.setSpacing(0)
         right.addWidget(self._build_header(full_name, role_name))
         self.pages = QStackedWidget()
+        self.pages.setFocusPolicy(Qt.FocusPolicy.StrongFocus)   # so no menu item looks "focused" at start
         right.addWidget(self.pages, 1)
         layout.addLayout(right, 1)
 
-        for key, title, phase in modules:
-            page = self._placeholder_page(title, phase)
-            self._pages[key] = page
+        for spec in modules:
+            page = self._placeholder_page(spec[1], spec[2])
+            self._pages[spec[0]] = page
             self.pages.addWidget(page)
         if modules:
             self.select_module(modules[0][0])
-        self.statusBar().showMessage(f"Signed in as {full_name}", STATUS_MILLISECONDS)
         version = QLabel(f"{APPLICATION_SHORT_NAME} {APP_VERSION}")
         version.setObjectName("muted")
         self.statusBar().addPermanentWidget(version)
+        self._apply_collapse()
 
-    def _build_sidebar(self, modules: Sequence[tuple[str, str, int]]) -> QFrame:
-        sidebar = QFrame()
-        self._sidebar = sidebar
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(SIDEBAR_WIDTH)
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(12, 18, 12, 12)
-        layout.setSpacing(3)
-
-        brand = QLabel(APPLICATION_SHORT_NAME)
-        brand.setObjectName("brand")
-        detail = QLabel("Barangay Inhabitant Records")
-        self._brand_detail = detail
-        detail.setObjectName("brandDetail")
-        layout.addWidget(brand)
-        layout.addWidget(detail)
-        layout.addSpacing(16)
-
-        group = QButtonGroup(sidebar)
-        group.setExclusive(True)
-        group.buttonClicked.connect(self._navigate)
-        for key, title, _ in modules:
-            button = QPushButton(title.replace("&", "&&"))  # a single & marks a shortcut
-            button.setObjectName("navButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # no focus ring after a mouse click
-            button.setProperty("module", key)
-            group.addButton(button)
-            layout.addWidget(button)
-            self.nav_buttons[key] = button
-            self._titles[key] = title
-        layout.addStretch()
-        return sidebar
-
+    # ------------------------------------------------------------
+    # Top bar
+    # ------------------------------------------------------------
     def _build_header(self, full_name: str, role_name: str) -> QFrame:
         header = QFrame()
         header.setObjectName("header")
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(22, 10, 16, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(20, 10, 20, 10)
+        layout.setSpacing(4)
 
-        self.back_button = QPushButton("‹ Back")
-        self.back_button.setToolTip("Previous page (Alt+Left)")
+        self.back_button = QPushButton("‹")
+        self.back_button.setToolTip("Back (Alt+Left)")
+        self.back_button.setAccessibleName("Back")
         self.back_button.clicked.connect(self.back_requested)
-        self.forward_button = QPushButton("Forward ›")
-        self.forward_button.setToolTip("Next page (Alt+Right)")
+        self.forward_button = QPushButton("›")
+        self.forward_button.setToolTip("Forward (Alt+Right)")
+        self.forward_button.setAccessibleName("Forward")
         self.forward_button.clicked.connect(self.forward_requested)
         for button in (self.back_button, self.forward_button):
+            button.setObjectName("ghost")
+            button.setFixedWidth(36)
             button.setEnabled(False)
             layout.addWidget(button)
         for keys, signal in (("Alt+Left", self.back_requested),
                              ("Alt+Right", self.forward_requested)):
             QShortcut(QKeySequence(keys), self).activated.connect(signal)
 
+        layout.addSpacing(8)
         self.page_title = QLabel()
         self.page_title.setObjectName("pageTitle")
         layout.addWidget(self.page_title)
         layout.addStretch()
 
-        self.name_label = QLabel(full_name)
-        self.name_label.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.name_label)
-        self.role_label = QLabel(role_name)
-        self.role_label.setObjectName("badge")
-        self.role_label.setToolTip(full_name)
-        layout.addWidget(self.role_label)
-
-        self.theme_button = QPushButton(theme_button_text("light"))
-        self.theme_button.setObjectName("link")
-        self.theme_button.clicked.connect(self.theme_toggle_requested)
-        layout.addWidget(self.theme_button)
-        self.password_button = QPushButton("Change password")
-        self.password_button.clicked.connect(self.change_password_requested)
-        layout.addWidget(self.password_button)
-        self.sign_out_button = QPushButton("Sign out")
-        self.sign_out_button.clicked.connect(self.sign_out_requested)
-        layout.addWidget(self.sign_out_button)
+        self.account_menu = AccountMenu(full_name, role_name)
+        self.account_menu.theme_toggle_requested.connect(self.theme_toggle_requested)
+        self.account_menu.change_password_requested.connect(self.change_password_requested)
+        self.account_menu.sign_out_requested.connect(self.sign_out_requested)
+        layout.addWidget(self.account_menu)
         return header
 
     @staticmethod
@@ -173,7 +144,7 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("page")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(22, 22, 22, 22)
+        layout.setContentsMargins(24, 24, 24, 24)
         card = QFrame()
         card.setObjectName("card")
         inner = QVBoxLayout(card)
@@ -189,12 +160,12 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return page
 
-    def _navigate(self, button: QAbstractButton) -> None:
-        self.select_module(button.property("module"))
-
+    # ------------------------------------------------------------
+    # Pages
+    # ------------------------------------------------------------
     def select_module(self, key: str) -> None:
-        """Summary: Show a module's page and highlight its sidebar button."""
-        self.nav_buttons[key].setChecked(True)
+        """Summary: Show a module's page and highlight its sidebar entry."""
+        self.sidebar.select(key)
         self.pages.setCurrentWidget(self._pages[key])
         self.page_title.setText(self._titles[key])
         self.module_selected.emit(key)
@@ -205,9 +176,8 @@ class MainWindow(QMainWindow):
         self.forward_button.setEnabled(can_forward)
 
     def set_badge(self, key: str, count: int) -> None:
-        """Summary: Show a count beside a module's name, for example "Registrations (3)"."""
-        title = self._titles[key] + (f" ({count})" if count else "")
-        self.nav_buttons[key].setText(title.replace("&", "&&"))
+        """Summary: Show how many things wait on a page as a pill in the sidebar."""
+        self.sidebar.set_count(key, count)
 
     def set_page(self, key: str, page: QWidget) -> None:
         """Summary: Replace a module's placeholder with its real page."""
@@ -225,40 +195,44 @@ class MainWindow(QMainWindow):
         shown = self.pages.currentWidget()
         return next(key for key, page in self._pages.items() if page is shown)
 
+    # ------------------------------------------------------------
+    # Theme and collapse
+    # ------------------------------------------------------------
     def set_theme_name(self, theme: str) -> None:
-        """Summary: Update the theme button after a switch."""
-        self._theme = theme
-        self._show_theme_text()
+        """Summary: Update the account menu and the sidebar icons after a switch."""
+        self._theme = theme if theme in PALETTES else "light"
+        self.account_menu.set_theme(self._theme)
+        self.sidebar.set_theme(self._theme)
 
-    def _show_theme_text(self) -> None:
-        text = theme_button_text(self._theme)
-        self.theme_button.setText(text.split()[0] if self._compact else text)
+    def set_sidebar_collapsed(self, collapsed: bool) -> None:
+        """Summary: Apply the saved choice (does not emit sidebar_collapse_changed)."""
+        self._collapsed_by_choice = collapsed
+        self._apply_collapse()
+
+    @property
+    def sidebar_collapsed(self) -> bool:
+        """Whether the sidebar is showing as an icon rail now."""
+        return self.sidebar.collapsed
+
+    def _collapse_chosen(self, collapsed: bool) -> None:
+        self._collapsed_by_choice = collapsed
+        self._apply_collapse()
+        self.sidebar_collapse_changed.emit(collapsed)
+
+    def _apply_collapse(self) -> None:
+        narrow = self.width() < COMPACT_WIDTH
+        self.sidebar.set_collapsed(self._collapsed_by_choice or narrow)
+        self.sidebar.collapse_button.setVisible(not narrow)   # a narrow window cannot expand
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._apply_compact(event.size().width() < COMPACT_WIDTH)
+        self._apply_collapse()
 
-    def _apply_compact(self, compact: bool) -> None:
-        """Summary: Shrink the sidebar and shorten the header on narrow windows.
-
-        Detailed:
-            A 1366x768 screen at 150% scaling is only about 900 pixels wide, so the
-            full header would not fit. Full texts return in the tooltips.
-        """
-        if compact == self._compact:
-            return
-        self._compact = compact
-        self._sidebar.setFixedWidth(COMPACT_SIDEBAR_WIDTH if compact else SIDEBAR_WIDTH)
-        self._brand_detail.setVisible(not compact)
-        self.name_label.setVisible(not compact)
-        self.back_button.setText("‹" if compact else "‹ Back")
-        self.forward_button.setText("›" if compact else "Forward ›")
-        self.password_button.setText("Password" if compact else "Change password")
-        self.password_button.setToolTip("Change password")
-        self._show_theme_text()
-        for button in self.nav_buttons.values():
-            button.setProperty("compact", compact)
-            refresh_style(button)
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self.focusWidget() is None or self.focusWidget() is self.sidebar.buttons.get(
+                next(iter(self.sidebar.buttons), "")):
+            self.pages.setFocus()
 
     def show_notice(self, text: str) -> None:
         """Summary: Show a short message in the status bar."""

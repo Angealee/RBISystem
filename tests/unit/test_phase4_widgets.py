@@ -153,10 +153,13 @@ def test_registration_page_status_filter(gui):
 def test_badge_on_a_sidebar_item(gui):
     window = MainWindow("Rey Admin", "Administrator", [
         ("dashboard", "Dashboard", 6), ("registrations", "Registrations", 4)])
+    window.show()
     window.set_badge("registrations", 3)
-    assert window.nav_buttons["registrations"].text() == "Registrations (3)"
+    button = window.nav_buttons["registrations"]
+    assert button.pill.text() == "3" and not button.pill.isHidden()
+    assert "3 waiting" in button.accessibleName()          # the title is also its accessible name
     window.set_badge("registrations", 0)
-    assert window.nav_buttons["registrations"].text() == "Registrations"
+    assert button.pill.isHidden() and button.accessibleName() == "Registrations"
     window.select_module("registrations")
     assert window.page_title.text() == "Registrations"
 

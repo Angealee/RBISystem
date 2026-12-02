@@ -14,7 +14,8 @@ from app.views.records_page import MessageLine
 
 CHART_ASPECT = 3.6 / 6.4
 CHART_MINIMUM_WIDTH = 360
-WIDE_PAGE = 800      # page width from which the figures use 4 columns and the charts 2
+TILES_WIDE = 760     # page width from which the figures use 4 columns ...
+CHARTS_WIDE = 880    # ... and the charts 2 (two charts need about 840 px)
 
 
 class KpiTile(QFrame):
@@ -233,8 +234,8 @@ class DashboardPage(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().resizeEvent(event)
-        wide = event.size().width() >= WIDE_PAGE
-        self._arrange(4 if wide else 2, 2 if wide else 1)
+        width = event.size().width()
+        self._arrange(4 if width >= TILES_WIDE else 2, 2 if width >= CHARTS_WIDE else 1)
 
     # ------------------------------------------------------------
     # Showing data

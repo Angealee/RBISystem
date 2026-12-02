@@ -151,7 +151,7 @@ def test_lock_and_sign_out_close_record_forms(open_app):
 def test_sign_out_closes_an_open_form(open_app):
     app = open_app("admin")
     dialog = _press(_go(app, "households"), "add")
-    app.window.sign_out_button.click()
+    app.window.account_menu.sign_out_action.trigger()
     assert not dialog.isVisible()
 
 

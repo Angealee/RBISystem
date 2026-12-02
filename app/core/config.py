@@ -32,6 +32,7 @@ class AppSettings:
     db_name: str = "rbi_db"
     theme: str = "light"
     idle_lock_minutes: int = 15
+    sidebar_collapsed: bool = False
     backup_folder: str = ""   # empty: Documents\\RBI System Backups
 
 
@@ -85,6 +86,7 @@ def load_settings(path: Path | None = None) -> AppSettings:
             MINIMUM_IDLE_MINUTES, MAXIMUM_IDLE_MINUTES,
         ),
         backup_folder=text("backup", "folder", defaults.backup_folder),
+        sidebar_collapsed=text("appearance", "sidebar", "expanded") == "collapsed",
     )
 
 
@@ -98,7 +100,10 @@ def save_settings(settings: AppSettings, path: Path | None = None) -> None:
         "port": str(settings.db_port),
         "name": settings.db_name,
     }
-    parser["appearance"] = {"theme": settings.theme}
+    parser["appearance"] = {
+        "theme": settings.theme,
+        "sidebar": "collapsed" if settings.sidebar_collapsed else "expanded",
+    }
     parser["security"] = {"idle_lock_minutes": str(settings.idle_lock_minutes)}
     parser["backup"] = {"folder": settings.backup_folder}
     with path.open("w", encoding="utf-8") as file:

@@ -23,12 +23,14 @@ Detailed:
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
+from PySide6.QtCore import QByteArray, QObject, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 FONTS = ASSETS / "fonts"
+ICONS = ASSETS / "icons"
 FONT_FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")
 FONT_FAMILY = "Inter"
 FALLBACK_FAMILIES = ("Segoe UI Variable Text", "Segoe UI")
@@ -144,6 +146,8 @@ QLabel#pillWarning {{ background: {warning_soft}; color: {warning_soft_text}; bo
 QLabel#pillDanger {{ background: {danger_soft}; color: {danger_soft_text}; border-radius: 10px; padding: 2px 10px; font-size: 12px; font-weight: 600; }}
 QLabel#pillInfo {{ background: {info_soft}; color: {info_soft_text}; border-radius: 10px; padding: 2px 10px; font-size: 12px; font-weight: 600; }}
 
+QLabel#badge[rail="true"] {{ padding: 0 5px; font-size: 11px; }}
+
 /* ---- Surfaces ---- */
 QFrame#card {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
 QFrame#tile {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
@@ -204,6 +208,7 @@ QPushButton#danger:focus {{ border: 2px solid {text}; padding: 6px 13px; }}
 QPushButton#danger:disabled {{ background: {border}; border-color: {border}; color: {muted}; }}
 QPushButton#ghost, QToolButton#ghost {{
     background: transparent; border: 1px solid transparent; color: {text};
+    font-size: 20px; padding: 3px 0 5px 0;
 }}
 QPushButton#ghost:hover, QToolButton#ghost:hover {{ background: {surface_hover}; }}
 QPushButton#ghost:focus, QToolButton#ghost:focus {{ border: 2px solid {focus}; padding: 6px 13px; }}
@@ -228,6 +233,16 @@ QToolTip {{
     padding: 6px 8px; border-radius: 6px;
 }}
 
+/* ---- Account button ---- */
+QToolButton#avatar {{
+    background: {accent_soft}; color: {accent_soft_text}; border: 2px solid transparent;
+    border-radius: 18px; min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px;
+    padding: 0; font-weight: 600; font-size: 13px;
+}}
+QToolButton#avatar:hover {{ border: 2px solid {accent}; background: {accent_soft}; }}
+QToolButton#avatar:focus {{ border: 2px solid {focus}; padding: 0; }}
+QToolButton#avatar::menu-indicator {{ image: none; width: 0; }}
+
 /* ---- Navigation ---- */
 QFrame#sidebar {{ background: {sidebar}; border: none; border-right: 1px solid {sidebar_border}; }}
 QLabel#brand {{ color: {text}; font-size: 18px; font-weight: 700; }}
@@ -237,7 +252,8 @@ QPushButton#navButton {{
     background: transparent; color: {sidebar_text}; border: 1px solid transparent;
     border-radius: 8px; text-align: left; padding: 8px 12px; font-weight: 500;
 }}
-QPushButton#navButton[compact="true"] {{ padding: 5px 10px; }}
+QPushButton#navButton[rail="true"] {{ padding: 8px 0; text-align: center; }}
+QPushButton#navButton[rail="true"]:checked {{ font-weight: 500; }}
 QPushButton#navButton:hover {{ background: {sidebar_hover}; }}
 QPushButton#navButton:focus {{ border: 1px solid {focus}; }}
 QPushButton#navButton:checked {{
@@ -329,6 +345,32 @@ def build_stylesheet(theme: str) -> str:
         check_on_image=asset_image("check_on", theme).as_posix(),
         check_disabled_image=asset_image("check_disabled", theme).as_posix(),
     )
+
+
+def icon_names() -> list[str]:
+    """Summary: The line icons that are bundled (sidebar only, by design)."""
+    return sorted(path.stem for path in ICONS.glob("*.svg"))
+
+
+def icon(name: str, color: str, size: int = 20) -> QIcon:
+    """Summary: A bundled line icon drawn in one colour, sharp on high-DPI screens.
+
+    Args:
+        name: File name without .svg in app/views/assets/icons.
+        color: #rrggbb; replaces the icon's currentColor.
+        size: Size in logical pixels.
+    """
+    svg = (ICONS / f"{name}.svg").read_text(encoding="utf-8").replace("currentColor", color)
+    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    screen = QGuiApplication.primaryScreen() if QGuiApplication.instance() else None
+    ratio = screen.devicePixelRatio() if screen is not None else 1.0
+    pixmap = QPixmap(int(size * ratio), int(size * ratio))
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    pixmap.setDevicePixelRatio(ratio)
+    return QIcon(pixmap)
 
 
 def asset_image(name: str, theme: str) -> Path:

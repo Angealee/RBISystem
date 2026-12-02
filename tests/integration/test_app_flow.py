@@ -88,10 +88,10 @@ def test_first_run_sign_in_lock_and_sign_out(start_app, settings):
     assert isinstance(app.window, MainWindow)
     assert list(app.window.nav_buttons) == [
         "dashboard", "inhabitants", "households", "registrations", "address", "reports",
-        "users", "audit", "backup", "insights",
+        "audit", "users", "backup", "insights",
     ]
     app.window.nav_buttons["users"].click()
-    assert app.window.page_title.text() == "Users & Roles"
+    assert app.window.page_title.text() == "Users & roles"
 
     # Idle lock hides the window and any open dialog
     main = app.controller
@@ -110,7 +110,7 @@ def test_first_run_sign_in_lock_and_sign_out(start_app, settings):
     assert not main.is_locked and app.window.isVisible() and main.idle_monitor.running
 
     # Change password from the header
-    app.window.password_button.click()
+    app.window.account_menu.password_action.trigger()
     view = main.password_controller.view
     new_password = temporary_password()
     view.current_input.set_text(password)
@@ -121,12 +121,12 @@ def test_first_run_sign_in_lock_and_sign_out(start_app, settings):
     assert app.window.statusBar().currentMessage() == "Password changed."
 
     # Theme is applied and remembered
-    app.window.theme_button.click()
+    app.window.account_menu.theme_action.trigger()
     assert app.theme.theme == "dark"
     assert load_settings().theme == "dark"
-    assert app.window.theme_button.text().startswith("Light")   # "Light mode", or "Light" in a narrow window
+    assert app.window.account_menu.theme_action.text() == "Light mode"
 
-    app.window.sign_out_button.click()
+    app.window.account_menu.sign_out_action.trigger()
     assert isinstance(app.window, LoginView)
     assert app.sessions.current is None
     _sign_in(app, "admin", new_password)

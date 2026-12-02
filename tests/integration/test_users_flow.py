@@ -181,9 +181,9 @@ def test_registration_review_on_screen(open_app, admin):
     _queue_a_registration(open_app, admin, rejected_name)
 
     app = open_app("admin")
-    badge = app.window.nav_buttons["registrations"].text()
-    assert badge.startswith("Registrations (")
-    waiting = int(badge.split("(")[1].rstrip(")"))
+    pill = app.window.nav_buttons["registrations"]
+    assert pill.count > 0 and pill.pill.text() == f"{pill.count:,}"
+    waiting = pill.count
     registrations = go(app, "registrations")
     page = registrations.page
     assert page.status_filter.currentData() == "Pending"
@@ -198,7 +198,7 @@ def test_registration_review_on_screen(open_app, admin):
     dialog.remarks.setText("Wrong household")
     dialog.reject_button.click()
     assert registrations.dialog is None and "was rejected" in page.message_line.text()
-    assert app.window.nav_buttons["registrations"].text() == f"Registrations ({waiting - 1})"
+    assert app.window.nav_buttons["registrations"].count == waiting - 1
 
     # An approval creates the resident
     _show_only(page, approved_name)

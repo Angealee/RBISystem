@@ -2,12 +2,15 @@
 
 from PySide6.QtWidgets import QLineEdit
 
-from app.views.theme import build_stylesheet
 from app.views.main_window import COMPACT_WIDTH, MINIMUM_HEIGHT, MINIMUM_WIDTH, MainWindow
+from app.views.theme import build_stylesheet
 from app.views.widgets.card_dialog import CardDialog
 from app.views.widgets.form_dialog import FormDialog
+from app.views.widgets.sidebar import COLLAPSED_WIDTH, EXPANDED_WIDTH
 
-MODULES = [("dashboard", "Dashboard", 6), ("audit", "Audit Log", 7), ("backup", "Backup & Restore", 7)]
+MODULES = [("dashboard", "Dashboard", 6, "Overview", "dashboard"),
+           ("audit", "Audit log", 7, "Reports", "audit"),
+           ("backup", "Backup & restore", 7, "Administration", "backup")]
 
 
 def _themed(gui):
@@ -56,30 +59,53 @@ def test_a_tall_sign_in_card_scrolls(gui, monkeypatch):
     assert dialog._scroll.verticalScrollBar().maximum() > 0
 
 
-def test_main_window_shrinks_its_header_and_sidebar_when_narrow(gui):
+def test_the_sidebar_becomes_an_icon_rail_in_a_narrow_window(gui):
     _themed(gui)
     window = MainWindow("Juana Dela Cruz", "Administrator", MODULES)
     window.show()
     window.resize(1250, 800)
     _settle(gui, window)
-    assert window.back_button.text() == "‹ Back" and not window.name_label.isHidden()
-    assert window.password_button.text() == "Change password"
-    wide = window._sidebar.width()
+    assert not window.sidebar_collapsed and window.sidebar.width() == EXPANDED_WIDTH
+    assert window.nav_buttons["audit"].text() == "Audit log"
+    assert not window.sidebar.collapse_button.isHidden()
 
     window.resize(MINIMUM_WIDTH, MINIMUM_HEIGHT)
     _settle(gui, window)
     assert MINIMUM_WIDTH < COMPACT_WIDTH
-    assert window.back_button.text() == "‹" and window.name_label.isHidden()
-    assert window.password_button.text() == "Password" and window.password_button.toolTip()
-    assert window.theme_button.text() in {"Dark", "Light"}
-    assert window._sidebar.width() < wide
-    assert window.role_label.toolTip() == "Juana Dela Cruz"      # the name is still reachable
+    assert window.sidebar_collapsed and window.sidebar.width() == COLLAPSED_WIDTH
+    assert window.nav_buttons["audit"].text() == ""                    # icon only ...
+    assert window.nav_buttons["audit"].toolTip() == "Audit log"        # ... with the name in a tooltip
+    assert window.sidebar.collapse_button.isHidden()                  # a narrow window cannot expand
 
-    window.set_theme_name("dark")
-    assert window.theme_button.text() == "Light"
     window.resize(1250, 800)
     _settle(gui, window)
-    assert window.theme_button.text() == "Light mode" and window.forward_button.text() == "Forward ›"
+    assert not window.sidebar_collapsed and window.nav_buttons["audit"].text() == "Audit log"
+
+
+def test_the_collapse_choice_is_remembered_and_reported(gui):
+    window = MainWindow("Juana Dela Cruz", "Administrator", MODULES)
+    window.show()
+    window.resize(1250, 800)
+    _settle(gui, window)
+    seen = []
+    window.sidebar_collapse_changed.connect(seen.append)
+    window.sidebar.collapse_button.click()
+    assert window.sidebar_collapsed and seen == [True]
+    window.sidebar.collapse_button.click()
+    assert not window.sidebar_collapsed and seen == [True, False]
+    window.set_sidebar_collapsed(True)                        # applying a saved choice reports nothing
+    assert window.sidebar_collapsed and seen == [True, False]
+
+
+def test_the_top_bar_has_only_arrows_title_and_the_account_button(gui):
+    window = MainWindow("Juana Dela Cruz", "Administrator", MODULES)
+    window.show()
+    assert window.account_menu.text() == "JD"
+    assert [a.text() for a in window.account_menu.menu.actions() if a.text()] == [
+        "Dark mode", "Change password", "Sign out"]
+    assert window.back_button.toolTip().startswith("Back") and window.back_button.accessibleName()
+    window.set_theme_name("dark")
+    assert window.account_menu.theme_action.text() == "Light mode"
 
 
 def test_the_window_never_opens_bigger_than_the_screen(gui):
@@ -89,20 +115,6 @@ def test_the_window_never_opens_bigger_than_the_screen(gui):
     assert window.width() <= max(available.width(), MINIMUM_WIDTH)
     assert window.height() <= max(available.height(), MINIMUM_HEIGHT)
     assert window.minimumWidth() == MINIMUM_WIDTH and window.minimumHeight() == MINIMUM_HEIGHT
-
-
-def test_the_narrow_header_needs_much_less_room(gui):
-    """Fonts differ between computers, so compare the two modes instead of fixed pixels."""
-    _themed(gui)
-    window = MainWindow("Juana Dela Cruz", "Administrator", MODULES)
-    window.show()
-    window.resize(1250, 800)
-    _settle(gui, window)
-    wide = window.minimumSizeHint().width()
-    window.resize(MINIMUM_WIDTH, MINIMUM_HEIGHT)
-    _settle(gui, window)
-    narrow = window.minimumSizeHint().width()
-    assert narrow < wide - 120
 
 
 def test_the_dashboard_uses_fewer_columns_in_a_narrow_page(gui):

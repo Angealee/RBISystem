@@ -207,8 +207,11 @@ class AppController(QObject):
         session = self.sessions.require()
         window = MainWindow(
             session.full_name, session.role_name,
-            [(item.key, item.title, item.phase) for item in visible_items(session)],
+            [(item.key, item.title, item.phase, item.group, item.icon)
+             for item in visible_items(session)],
         )
+        window.set_sidebar_collapsed(self.settings.sidebar_collapsed)
+        window.sidebar_collapse_changed.connect(self._remember_sidebar)
         monitor = IdleMonitor(self.settings.idle_lock_minutes * 60_000, window)
         history = NavigationHistory()
         pages = build_page_controllers(
@@ -219,6 +222,11 @@ class AppController(QObject):
         controller.quit_requested.connect(self.quit)
         self._show(window, controller)
         controller.start()
+
+    def _remember_sidebar(self, collapsed: bool) -> None:
+        """Summary: Save whether the administrator wants the sidebar collapsed."""
+        self.settings = replace(self.settings, sidebar_collapsed=collapsed)
+        self._save_settings()
 
     def _remember_backup_folder(self, folder: str) -> None:
         """Summary: Save the backup folder the administrator chose."""
