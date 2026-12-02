@@ -65,9 +65,15 @@ def _constant_name(node: ast.expr) -> str | None:
 
 
 def _is_fixed_text(node: ast.expr, constants) -> bool:
-    """A string literal, or literals and constants joined with +."""
+    """A string literal, literals and constants joined with +, or a lookup in a constant table."""
     if isinstance(node, ast.Constant):
         return isinstance(node.value, str)
+    if isinstance(node, ast.Subscript):
+        # TABLE_SQL[name]: every value of the constant dictionary must itself be fixed text.
+        definitions = constants.get(_constant_name(node.value) or "", [])
+        return bool(definitions) and all(
+            isinstance(d, ast.Dict) and all(_is_fixed_text(v, constants) for v in d.values)
+            for d in definitions)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         return _is_fixed_text(node.left, constants) and _is_fixed_text(node.right, constants)
     definitions = constants.get(_constant_name(node) or "", [])
@@ -122,6 +128,8 @@ def test_the_statement_check_would_catch_built_sql():
         '"SELECT * FROM users WHERE name = " + name',
         '"SELECT {}".format(name)',
         'self._ordered_query(SEARCH_SQL, columns, sort, False)',
+        'LOOKUP[name]',
+        'OTHER_SQL[name]',
     ):
         node = ast.parse(source, mode="eval").body
         assert not _is_safe_statement(node, constants), source

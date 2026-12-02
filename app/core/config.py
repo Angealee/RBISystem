@@ -16,6 +16,7 @@ from pathlib import Path
 APPLICATION_NAME = "Barangay Inhabitant Record Management System"
 APPLICATION_SHORT_NAME = "RBI System"
 APP_DATABASE_ACCOUNT = "rbi_app"
+BACKUP_DATABASE_ACCOUNT = "rbi_backup"
 THEMES = ("light", "dark")
 MINIMUM_IDLE_MINUTES = 1
 MAXIMUM_IDLE_MINUTES = 120
@@ -30,6 +31,7 @@ class AppSettings:
     db_name: str = "rbi_db"
     theme: str = "light"
     idle_lock_minutes: int = 15
+    backup_folder: str = ""   # empty: Documents\\RBI System Backups
 
 
 def config_directory() -> Path:
@@ -81,6 +83,7 @@ def load_settings(path: Path | None = None) -> AppSettings:
             text("security", "idle_lock_minutes", ""), defaults.idle_lock_minutes,
             MINIMUM_IDLE_MINUTES, MAXIMUM_IDLE_MINUTES,
         ),
+        backup_folder=text("backup", "folder", defaults.backup_folder),
     )
 
 
@@ -96,5 +99,6 @@ def save_settings(settings: AppSettings, path: Path | None = None) -> None:
     }
     parser["appearance"] = {"theme": settings.theme}
     parser["security"] = {"idle_lock_minutes": str(settings.idle_lock_minutes)}
+    parser["backup"] = {"folder": settings.backup_folder}
     with path.open("w", encoding="utf-8") as file:
         parser.write(file)

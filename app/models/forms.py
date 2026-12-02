@@ -66,3 +66,28 @@ class ListQuery:
     descending: bool = False
     page: int = 1
     page_size: int = DEFAULT_PAGE_SIZE
+
+
+@dataclass(frozen=True)
+class AuditQuery:
+    """Filters, order and page of the audit log.
+
+    Detailed:
+        `only_user_id` is set by the service for users who may see only their
+        own activity; the screen never sets it.
+    """
+
+    search: str = ""            # part of the description
+    username: str = ""          # part of the user name
+    action: str | None = None
+    module: str | None = None
+    table_name: str | None = None
+    source: str | None = None   # "APP" or "TRIGGER"
+    record_id: int | None = None
+    date_from: date | None = None
+    date_to: date | None = None  # inclusive
+    only_user_id: int | None = None
+    sort: str = "when"
+    descending: bool = True
+    page: int = 1
+    page_size: int = DEFAULT_PAGE_SIZE

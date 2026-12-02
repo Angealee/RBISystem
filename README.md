@@ -2,7 +2,7 @@
 
 A Windows desktop application for keeping a barangay's inhabitant records: households, residents, registrations, reports and an audit trail. Built with **Python 3.13 + PySide6** on a single **MariaDB** database (XAMPP). It is the final requirement for *Advanced Database*, so it shows database integrity, role-based access control, security and a tamper-proof audit trail, together with the data structures and algorithms behind it.
 
-**Status:** Phases 1 to 6 are built (database, sign-in, records, users and approvals, data structures and Algorithm Insights, dashboard and reports). Next: Phase 7 (audit viewer, backup and restore) and Phase 8 (hardening, `.exe` packaging, manual). Phase reports are in [`docs/`](docs/).
+**Status:** Phases 1 to 7 are built (database, sign-in, records, users and approvals, data structures and Algorithm Insights, dashboard and reports, audit log, backup and restore). Next: Phase 8 (hardening, `.exe` packaging, manual). Phase reports are in [`docs/`](docs/).
 
 ## Features
 
@@ -13,6 +13,8 @@ A Windows desktop application for keeping a barangay's inhabitant records: house
 | Users and roles | Accounts (never deleted), lock/unlock, password reset, editable permission matrix |
 | Dashboard | Key figures and four charts (light/dark aware), plus an Administrator monitoring panel |
 | Reports | PDF for everyone (masterlist, by zone, demographic summary, resident record); Excel for the Administrator (the same, plus audit trail and accounts). Every export is audited |
+| Audit Log | Filter and page through every recorded action; see old and new values; Standard Users see only their own |
+| Backup & Restore | Backup the residents' data to a checksummed file; restore it with three confirmations and an automatic safety backup |
 | Algorithm Insights | Linear, binary and hash search, merge and quick sort, BFS/DFS, duplicate detection, queue and stacks, measured live |
 | Address Explorer | The barangay as a tree: zone, sitio, street, household, resident |
 
@@ -94,9 +96,17 @@ Settings are in `%APPDATA%\RBI System\config.ini` (no passwords) and logs in `%A
 | Registrations | review and decide | see their own |
 | Reports | PDF and Excel, audit and account lists | PDF |
 | Users, roles, address lists | manage | read only |
+| Audit Log | everyone's entries | own entries |
+| Backup & Restore | yes | no |
 | Algorithm Insights, Explorer | yes | yes |
 
-The permission matrix is stored in the database and editable by the Administrator. The Audit Log and Backup & Restore screens arrive in Phase 7.
+The permission matrix is stored in the database and editable by the Administrator.
+
+## Backup and restore
+
+Backups go to `Documents\RBI System Backups` (change it on the screen). A backup is a `.rbibackup` file with a `.sha256` checksum next to it: keep the two together. It holds streets, zones, sitios, households, residents and registrations, but **not** accounts, passwords or the audit trail. To restore, the Administrator enters their password, the MariaDB `root` login (typed each time, never saved) and the word `RESTORE`; the current data is saved as a safety backup first, and the whole restore is undone if anything fails. Backups contain personal information and are not encrypted.
+
+The backup account `rbi_backup` is created by `scripts\setup_database.py`, and its password is kept in Windows Credential Manager on that computer.
 
 ## Demo data
 
@@ -114,7 +124,7 @@ It asks for a password for a new `demo_admin` account. Then set `name = rbi_db_d
 .venv\Scripts\python.exe -m pytest
 ```
 
-Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (450 tests) takes about 2.5 minutes and never touches `rbi_db`.
+Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_backup_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (479 tests) takes about 3 minutes and never touches `rbi_db`.
 
 ## How it is built
 
@@ -126,7 +136,7 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 | `app/core/` | Settings, database and transactions, session, security, errors, log |
 | `app/models/` | Dataclasses for tables, forms and report rows |
 | `app/repositories/` | All SQL |
-| `app/services/` | Business rules |
+| `app/services/` | Business rules (including backup and restore) |
 | `app/controllers/` | Connect screens to services |
 | `app/views/` | Windows, pages, dialogs, widgets, themes |
 | `app/structures/` | Queue, stack, hash table, tree, graph (written from scratch) |
@@ -153,4 +163,4 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 
 ## Reports
 
-[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md): what was built, the choices made and what is not verified.
+[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md): what was built, the choices made and what is not verified.

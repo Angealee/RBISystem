@@ -9,9 +9,10 @@ from app.services.access_service import AccessService
 from app.services.account_setup_service import AccountSetupService
 from app.services.address_service import AddressService
 from app.services.auth_service import AuthService
+from app.services.backup_service import BackupService, DatabaseConnectors
 from app.services.dashboard_service import DashboardService
 from app.services.explorer_service import ExplorerService
-from app.services.history_service import HistoryService
+from app.services.history_service import AuditLogService, HistoryService
 from app.services.household_service import HouseholdService
 from app.services.inhabitant_service import InhabitantService
 from app.services.insights_service import InsightsService
@@ -41,10 +42,20 @@ class Services:
     history: HistoryService
     dashboard: DashboardService
     reports: ReportService
+    audit_log: AuditLogService
+    backup: BackupService
 
 
-def build_services(database: Database, sessions: SessionManager) -> Services:
-    """Summary: Wire the services to a database and session holder."""
+def build_services(
+    database: Database, sessions: SessionManager,
+    connectors: DatabaseConnectors | None = None,
+) -> Services:
+    """Summary: Wire the services to a database and session holder.
+
+    Args:
+        connectors: How to open the backup and administrator connections
+            (None: backup and restore are unavailable, as in most tests).
+    """
     auth = AuthService(database, sessions)
     access = AccessService(database, sessions)
     registrations = RegistrationService(database, access)
@@ -65,4 +76,6 @@ def build_services(database: Database, sessions: SessionManager) -> Services:
         history=HistoryService(AuditRepository(database), access),
         dashboard=DashboardService(database, access),
         reports=ReportService(database, access),
+        audit_log=AuditLogService(AuditRepository(database), access),
+        backup=BackupService(database, access, auth, connectors),
     )

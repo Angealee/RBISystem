@@ -24,7 +24,7 @@ class Column:
 
 def _record_identity(record: Any) -> object:
     """The id that keeps a row selected after the list reloads."""
-    for name in ("id", "user_id", "request_id", "audit_id"):
+    for name in ("id", "user_id", "request_id", "audit_id", "path"):
         value = getattr(record, name, None)
         if value:
             return value

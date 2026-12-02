@@ -19,6 +19,7 @@ from app.core.session import SessionManager
 from app.services.access_service import AccessService
 from app.services.account_setup_service import AccountSetupService
 from app.services.auth_service import AuthService
+from app.services.backup_service import DatabaseConnectors
 from app.services.container import build_services
 from app.views.login_view import LoginView
 from scripts.seed_demo import DemoSummary, generate_demo_data
@@ -371,6 +372,140 @@ def open_demo_app(gui, dba_settings, demo_world):
         assert isinstance(app.window, LoginView)
         app.window.username_input.setText(demo_world.admin.username)
         app.window.password_input.set_text(demo_world.admin.password)
+        app.window.sign_in_button.click()
+        return app
+
+    yield factory
+    for app in controllers:
+        app.shutdown()
+
+
+# ------------------------------------------------------------
+# Backup and restore: a database of its own, because restores rewrite the data
+# ------------------------------------------------------------
+BACKUP_DATABASE = "rbi_db_backup_test"
+
+
+@dataclass
+class BackupWorld:
+    """A database with residents and registrations in every state."""
+
+    database_name: str
+    admin: Account
+    staff: Account
+
+
+@pytest.fixture(scope="session")
+def backup_world(dba_settings) -> BackupWorld:
+    assert BACKUP_DATABASE.endswith("_test")
+    build_database(
+        dba_settings, BACKUP_DATABASE, rebuild=True, take_backup=False,
+        report=lambda message: None,
+    )
+    database = _open_database(dba_settings, BACKUP_DATABASE)
+    try:
+        password = temporary_password()
+        admin_id = AccountSetupService(database).create_first_administrator(
+            username="backup_admin", email="backup@example.test", first_name="Bea",
+            last_name="Admin", middle_name=None, password=password,
+            require_password_change=False,
+        )
+        generate_demo_data(
+            database, admin_id, households=30, seed=5, near_duplicates=2,
+            report=lambda message: None)
+        staff = create_account(database)
+    finally:
+        database.close()
+    _file_registrations(dba_settings, BACKUP_DATABASE, Account(admin_id, "backup_admin", password), staff)
+    return BackupWorld(BACKUP_DATABASE, Account(admin_id, "backup_admin", password), staff)
+
+
+def _file_registrations(dba_settings, database_name, admin, staff) -> None:
+    """Leave one approved, one rejected and one pending registration."""
+    import datetime
+
+    from tests.integration.helpers import resident_form
+
+    opened = []
+    try:
+        services = {}
+        for name, account in (("admin", admin), ("staff", staff)):
+            database = _open_database(dba_settings, database_name)
+            opened.append(database)
+            services[name] = build_services(database, SessionManager())
+            services[name].auth.sign_in(account.username, account.password)
+        household = services["admin"].households.options()[0].id
+        ids = [
+            services["staff"].inhabitants.add(household, resident_form(
+                last_name="Filed" + "abc"[number - 1], date_of_birth=datetime.date(1990, 1, number)),
+                confirm_similar=True).record_id
+            for number in (1, 2, 3)
+        ]
+        services["admin"].registrations.approve(ids[0])
+        services["admin"].registrations.reject(ids[1], "Wrong household")
+    finally:
+        for database in opened:
+            database.close()
+
+
+@pytest.fixture
+def backup_services(dba_settings, backup_world):
+    """sign_in("admin"|"staff") -> services that can also back up and restore."""
+    opened = []
+
+    def connectors():
+        def backup():
+            return Database.open(
+                "rbi_backup", get_database_password("rbi_backup"), backup_world.database_name,
+                dba_settings.host, dba_settings.port)
+
+        def administrator(user, password):
+            return Database.open(
+                user, password, backup_world.database_name, dba_settings.host, dba_settings.port)
+
+        return DatabaseConnectors(backup, administrator)
+
+    def factory(who="admin"):
+        database = _open_database(dba_settings, backup_world.database_name)
+        opened.append(database)
+        services = build_services(database, SessionManager(), connectors())
+        account = getattr(backup_world, who)
+        services.auth.sign_in(account.username, account.password)
+        return services
+
+    yield factory
+    for database in opened:
+        database.close()
+
+
+@pytest.fixture
+def backup_root(dba_settings, backup_world):
+    """The database administrator's connection to the backup database."""
+    database = Database.open(
+        dba_settings.user, dba_settings.password, backup_world.database_name,
+        dba_settings.host, dba_settings.port)
+    yield database
+    database.close()
+
+
+@pytest.fixture
+def open_backup_app(gui, dba_settings, backup_world):
+    """Start the application on the backup database, signed in as its Administrator."""
+    controllers = []
+
+    def factory():
+        app = AppController(
+            gui,
+            AppSettings(db_host=dba_settings.host, db_port=dba_settings.port,
+                        db_name=backup_world.database_name),
+            read_password=lambda account: get_database_password(account),
+            store_password=lambda account, password: None,
+        )
+        controllers.append(app)
+        app.start()
+        assert isinstance(app.window, LoginView)
+        app.window.username_input.setText(backup_world.admin.username)
+        app.window.password_input.set_text(backup_world.admin.password)
         app.window.sign_in_button.click()
         return app
 

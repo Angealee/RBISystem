@@ -21,7 +21,9 @@ from app.controllers.login_controller import LoginController
 from app.controllers.main_controller import MainController
 from app.controllers.modules import build_page_controllers
 from app.controllers.navigation import visible_items
-from app.core.config import APP_DATABASE_ACCOUNT, AppSettings, save_settings
+from app.core.config import (
+    APP_DATABASE_ACCOUNT, BACKUP_DATABASE_ACCOUNT, AppSettings, save_settings,
+)
 from app.core.credentials import get_database_password, set_database_password
 from app.core.database import Database
 from app.core.exceptions import DatabaseUnavailableError, RbiError
@@ -29,6 +31,7 @@ from app.core.logger import get_logger
 from app.core.session import Session, SessionManager
 from app.services.account_setup_service import AccountSetupService
 from app.services.auth_service import AuthService
+from app.services.backup_service import DatabaseConnectors
 from app.services.container import Services, build_services
 from app.structures.stack import NavigationHistory
 from app.views.change_password_view import ChangePasswordView
@@ -87,6 +90,22 @@ class AppController(QObject):
         else:
             self.show_start_screen()
 
+    def _connectors(self, settings: AppSettings) -> DatabaseConnectors:
+        """Summary: How the backup service opens its own connections."""
+        def backup() -> Database:
+            password = self._read_password(BACKUP_DATABASE_ACCOUNT)
+            if not password:
+                raise DatabaseUnavailableError("No backup password is saved.")
+            return Database.open(
+                BACKUP_DATABASE_ACCOUNT, password, settings.db_name,
+                settings.db_host, settings.db_port)
+
+        def administrator(user: str, password: str) -> Database:
+            return Database.open(
+                user, password, settings.db_name, settings.db_host, settings.db_port)
+
+        return DatabaseConnectors(backup, administrator)
+
     def _open_database(self, settings: AppSettings, typed_password: str) -> str | None:
         """Summary: Connect with the settings and create the services.
 
@@ -119,7 +138,8 @@ class AppController(QObject):
         if self.database is not None:
             self.database.close()
         self.database = database
-        self.services = build_services(database, self.sessions)
+        self.services = build_services(
+            database, self.sessions, self._connectors(settings))
         self.setup = self.services.setup
         self.auth = self.services.auth
         self.settings = settings
@@ -192,12 +212,18 @@ class AppController(QObject):
         monitor = IdleMonitor(self.settings.idle_lock_minutes * 60_000, window)
         history = NavigationHistory()
         pages = build_page_controllers(
-            self.services, window, session, history, self.theme.theme)
+            self.services, window, session, history, self.theme.theme,
+            self.settings.backup_folder, self._remember_backup_folder)
         controller = MainController(self.auth, self.sessions, window, monitor, pages, history)
         controller.signed_out.connect(self._returned_from_main)
         controller.quit_requested.connect(self.quit)
         self._show(window, controller)
         controller.start()
+
+    def _remember_backup_folder(self, folder: str) -> None:
+        """Summary: Save the backup folder the administrator chose."""
+        self.settings = replace(self.settings, backup_folder=folder)
+        self._save_settings()
 
     def _cancel_forced_change(self) -> None:
         self._abandon_session(None)

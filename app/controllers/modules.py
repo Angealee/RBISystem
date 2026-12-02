@@ -1,6 +1,8 @@
 """Creates the page and controller of every module that is built."""
 
 from app.controllers.address_controller import AddressController
+from app.controllers.audit_controller import AuditController
+from app.controllers.backup_controller import BackupController
 from app.controllers.dashboard_controller import DashboardController
 from app.controllers.households_controller import HouseholdsController
 from app.controllers.inhabitants_controller import InhabitantsController
@@ -12,6 +14,8 @@ from app.controllers.users_controller import UsersController
 from app.core.session import Session
 from app.services.container import Services
 from app.views.address_page import AddressPage
+from app.views.audit_page import AuditPage
+from app.views.backup_page import BackupPage
 from app.views.dashboard_page import DashboardPage
 from app.views.households_page import HouseholdsPage
 from app.views.inhabitants_page import InhabitantsPage
@@ -25,6 +29,8 @@ from app.views.users_page import UsersPage
 BUILT_MODULES = {
     "dashboard": (DashboardPage, DashboardController),
     "reports": (ReportsPage, ReportsController),
+    "audit": (AuditPage, AuditController),
+    "backup": (BackupPage, BackupController),
     "inhabitants": (InhabitantsPage, InhabitantsController),
     "households": (HouseholdsPage, HouseholdsController),
     "registrations": (RegistrationsPage, RegistrationsController),
@@ -37,6 +43,8 @@ BUILT_MODULES = {
 def build_page_controllers(
     services: Services, window: MainWindow, session: Session, history=None,
     theme: str = "light",
+    backup_folder: str = "",
+    save_backup_folder=None,
 ) -> dict[str, PageController]:
     """Summary: Put real pages into the window for the modules the user can see.
 
@@ -46,6 +54,8 @@ def build_page_controllers(
         session: The signed-in user.
         history: The NavigationHistory, which Algorithm Insights displays.
         theme: The current theme, which the dashboard charts follow.
+        backup_folder: The saved backup folder (empty: the default).
+        save_backup_folder: Called with a newly chosen backup folder.
     """
     controllers = {}
     for key, (page_class, controller_class) in BUILT_MODULES.items():
@@ -56,4 +66,6 @@ def build_page_controllers(
         controllers[key] = controller_class(page, services, session)
         controllers[key].history = history
         controllers[key].theme = theme
+        if key == "backup":
+            controllers[key].configure(backup_folder, save_backup_folder)
     return controllers
