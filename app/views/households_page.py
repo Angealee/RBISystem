@@ -1,0 +1,31 @@
+"""Household list page."""
+
+from app.views.records_page import RecordsPage
+from app.views.widgets.record_table import Column
+
+COLUMNS = (
+    Column("Household", lambda r: r.household_number, "number"),
+    Column("House no.", lambda r: r.house_no),
+    Column("Street", lambda r: r.street_name, "street", stretch=True),
+    Column("Zone", lambda r: r.zone_name, "zone"),
+    Column("Sitio", lambda r: r.sitio_name),
+    Column("Head", lambda r: r.head_name, "head", stretch=True),
+    Column("Members", lambda r: r.member_count, "members"),
+)
+ACTIONS = (
+    ("add", "Register household"),
+    ("edit", "Edit"),
+    ("members", "Members"),
+    ("archive", "Archive"),
+    ("restore", "Restore"),
+    ("purge", "Delete permanently"),
+    ("history", "History"),
+)
+
+
+class HouseholdsPage(RecordsPage):
+    """Households with search, filters and record actions."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            COLUMNS, ACTIONS, "Search by number, street or family name", "number")

@@ -1,0 +1,13 @@
+# Python 3.13
+PySide6==6.12.0
+PyMySQL==1.2.4
+bcrypt==5.0.0
+matplotlib==3.11.2
+openpyxl==3.1.5
+reportlab==5.1.2
+keyring==25.7.0
+
+# Development, testing and packaging
+pytest==9.2.0
+Faker==40.63.0
+pyinstaller==6.22.3

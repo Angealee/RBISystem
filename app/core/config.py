@@ -1,0 +1,100 @@
+"""Non-secret application settings.
+
+Detailed:
+    Stored in %APPDATA%\\RBI System\\config.ini, which the signed-in Windows
+    user can write even when the program is installed in a protected folder.
+    Passwords are never stored here (see app.core.credentials). Setting the
+    environment variable RBI_CONFIG_DIR moves the folder, which the tests use.
+    A missing or damaged value falls back to its default.
+"""
+
+import configparser
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+APPLICATION_NAME = "Barangay Inhabitant Record Management System"
+APPLICATION_SHORT_NAME = "RBI System"
+APP_DATABASE_ACCOUNT = "rbi_app"
+THEMES = ("light", "dark")
+MINIMUM_IDLE_MINUTES = 1
+MAXIMUM_IDLE_MINUTES = 120
+
+
+@dataclass(frozen=True)
+class AppSettings:
+    """Everything the user may configure."""
+
+    db_host: str = "127.0.0.1"
+    db_port: int = 3306
+    db_name: str = "rbi_db"
+    theme: str = "light"
+    idle_lock_minutes: int = 15
+
+
+def config_directory() -> Path:
+    """Summary: Folder that holds the settings and log files."""
+    override = os.environ.get("RBI_CONFIG_DIR")
+    if override:
+        return Path(override)
+    return Path(os.environ.get("APPDATA", Path.home())) / APPLICATION_SHORT_NAME
+
+
+def settings_path() -> Path:
+    """Summary: Full path of config.ini."""
+    return config_directory() / "config.ini"
+
+
+def _number(text: str, default: int, minimum: int, maximum: int) -> int:
+    """Summary: Parse a whole number inside a range, else return the default."""
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        return default
+    return value if minimum <= value <= maximum else default
+
+
+def load_settings(path: Path | None = None) -> AppSettings:
+    """Summary: Read settings, using defaults for anything missing or invalid.
+
+    Args:
+        path: File to read; the standard config.ini when omitted.
+    """
+    path = path or settings_path()
+    defaults = AppSettings()
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return defaults
+
+    def text(section: str, key: str, default: str) -> str:
+        return parser.get(section, key, fallback=default).strip() or default
+
+    theme = text("appearance", "theme", defaults.theme)
+    return AppSettings(
+        db_host=text("database", "host", defaults.db_host),
+        db_port=_number(text("database", "port", ""), defaults.db_port, 1, 65535),
+        db_name=text("database", "name", defaults.db_name),
+        theme=theme if theme in THEMES else defaults.theme,
+        idle_lock_minutes=_number(
+            text("security", "idle_lock_minutes", ""), defaults.idle_lock_minutes,
+            MINIMUM_IDLE_MINUTES, MAXIMUM_IDLE_MINUTES,
+        ),
+    )
+
+
+def save_settings(settings: AppSettings, path: Path | None = None) -> None:
+    """Summary: Write the settings file, creating its folder if needed."""
+    path = path or settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    parser = configparser.ConfigParser(interpolation=None)
+    parser["database"] = {
+        "host": settings.db_host,
+        "port": str(settings.db_port),
+        "name": settings.db_name,
+    }
+    parser["appearance"] = {"theme": settings.theme}
+    parser["security"] = {"idle_lock_minutes": str(settings.idle_lock_minutes)}
+    with path.open("w", encoding="utf-8") as file:
+        parser.write(file)

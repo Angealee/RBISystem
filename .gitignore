@@ -1,0 +1,26 @@
+# Secrets and personal data: never commit these
+i.env
+*.env
+!i.env.example
+backups/*
+!backups/.gitkeep
+.claude/settings.local.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Packaging output (Phase 8)
+build/
+dist/
+*.spec
+
+# Generated files
+*.part
+*.log
+Thumbs.db
+.DS_Store

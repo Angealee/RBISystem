@@ -1,0 +1,185 @@
+"""Streets, zones and sitios, one tab each."""
+
+from collections.abc import Sequence
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QButtonGroup, QHBoxLayout, QLabel, QPushButton, QTabWidget, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
+)
+
+from app.models.listings import LookupItem, LookupKind
+from app.views.records_page import MessageLine
+from app.views.widgets.record_table import Column, RecordTable
+
+COLUMNS = (
+    Column("Name", lambda item: item.name, stretch=True),
+    Column("Households using it", lambda item: item.household_count),
+)
+TAB_TITLES = {LookupKind.STREET: "Streets", LookupKind.ZONE: "Zones",
+              LookupKind.SITIO: "Sitios"}
+
+
+class LookupTab(QWidget):
+    """Table and buttons for one kind of address record."""
+
+    action_requested = Signal(str, object)  # action, LookupKind
+
+    def __init__(self, kind: LookupKind) -> None:
+        super().__init__()
+        self.kind = kind
+        self.setObjectName("page")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 10, 0, 0)
+
+        row = QHBoxLayout()
+        self.buttons: dict[str, QPushButton] = {}
+        group = QButtonGroup(self)
+        group.setExclusive(False)
+        group.buttonClicked.connect(self._clicked)
+        for key, text in (("add", f"Add {kind.lower()}"), ("rename", "Rename"),
+                          ("delete", "Delete")):
+            button = QPushButton(text)
+            button.setProperty("action", key)
+            if key == "add":
+                button.setObjectName("primary")
+            group.addButton(button)
+            row.addWidget(button)
+            self.buttons[key] = button
+        self.read_only_note = QLabel("Only an Administrator can change this list.")
+        self.read_only_note.setObjectName("muted")
+        row.addWidget(self.read_only_note)
+        row.addStretch()
+        layout.addLayout(row)
+
+        self.table = RecordTable(COLUMNS)
+        layout.addWidget(self.table, 1)
+
+    def set_manageable(self, manageable: bool) -> None:
+        """Summary: Offer the change buttons, or explain why they are missing."""
+        for button in self.buttons.values():
+            button.setVisible(manageable)
+        self.read_only_note.setVisible(not manageable)
+        self.update_buttons()
+
+    def update_buttons(self) -> None:
+        """Summary: Rename and Delete need a selected row."""
+        selected = self.table.selected() is not None
+        self.buttons["rename"].setEnabled(selected)
+        self.buttons["delete"].setEnabled(selected)
+
+    def _clicked(self, button: QPushButton) -> None:
+        self.action_requested.emit(button.property("action"), self.kind)
+
+
+PLURALS = {"Barangay": "Barangay", "Zone": "Zones", "Sitio": "Sitios", "Street": "Streets",
+           "Household": "Households", "Resident": "Residents"}
+
+
+class ExplorerTab(QWidget):
+    """The barangay as a tree: zone, sitio, street, household, resident."""
+
+    reload_requested = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("page")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 10, 0, 0)
+        top = QHBoxLayout()
+        self.summary = QLabel("Open this tab to load the address tree.")
+        self.summary.setObjectName("muted")
+        top.addWidget(self.summary, 1)
+        for text, action in (("Expand all", self._expand), ("Collapse all", self._collapse),
+                             ("Reload", self.reload_requested.emit)):
+            button = QPushButton(text)
+            button.clicked.connect(action)
+            top.addWidget(button)
+        layout.addLayout(top)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Address"])
+        self.tree.setUniformRowHeights(True)
+        layout.addWidget(self.tree, 1)
+        note = QLabel("Built in one pass from a single database join, drawn in depth-first "
+                      "order, and counted level by level with a breadth-first walk. Names are "
+                      "ordered with merge sort and household numbers with quick sort.")
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+    def set_result(self, result) -> None:
+        """Summary: Draw the tree (parents before children) and the level counts."""
+        self.tree.setUpdatesEnabled(False)
+        self.tree.clear()
+        items: dict[int, QTreeWidgetItem] = {}
+        for node in result.tree.depth_first():
+            item = QTreeWidgetItem([node.label])
+            parent = items.get(id(node.parent))
+            if parent is None:
+                self.tree.addTopLevelItem(item)
+            else:
+                parent.addChild(item)
+            items[id(node)] = item
+        self.tree.expandToDepth(1)
+        self.tree.setUpdatesEnabled(True)
+        self.summary.setText("   ·   ".join(
+            f"{PLURALS[name]} {count:,}" for name, count in
+            zip(result.level_names, result.level_counts)))
+
+    def _expand(self) -> None:
+        self.tree.expandAll()
+
+    def _collapse(self) -> None:
+        self.tree.collapseAll()
+        self.tree.expandToDepth(0)
+
+
+class AddressPage(QWidget):
+    """The three address lists and the explorer."""
+
+    action_requested = Signal(str, object)
+    explorer_requested = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("page")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 16, 22, 14)
+        self.tabs = QTabWidget()
+        self.lists: dict[LookupKind, LookupTab] = {}
+        for kind, title in TAB_TITLES.items():
+            tab = LookupTab(kind)
+            tab.action_requested.connect(self.action_requested)
+            tab.table.selection_changed.connect(tab.update_buttons)
+            self.tabs.addTab(tab, title)
+            self.lists[kind] = tab
+        self.explorer = ExplorerTab()
+        self.explorer.reload_requested.connect(self.explorer_requested)
+        self.tabs.addTab(self.explorer, "Explorer")
+        self.tabs.currentChanged.connect(self._tab_changed)
+        layout.addWidget(self.tabs, 1)
+        self.message_line = MessageLine()
+        layout.addWidget(self.message_line)
+
+    def _tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.explorer:
+            self.explorer_requested.emit()
+
+    def set_items(self, kind: LookupKind, items: Sequence[LookupItem]) -> None:
+        self.lists[kind].table.set_rows(items)
+
+    def selected(self, kind: LookupKind) -> LookupItem | None:
+        return self.lists[kind].table.selected()
+
+    def set_manageable(self, manageable: bool) -> None:
+        for tab in self.lists.values():
+            tab.set_manageable(manageable)
+
+    def show_error(self, text: str) -> None:
+        self.message_line.show_message(text, "error")
+
+    def show_info(self, text: str) -> None:
+        self.message_line.show_message(text, "info")
+
+    def clear_message(self) -> None:
+        self.message_line.clear_message()

@@ -1,0 +1,151 @@
+"""Base window of the record forms: title, fields, message and buttons."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+)
+
+from app.views.theme import refresh_style
+
+
+def labelled(text: str, widget: QWidget) -> QVBoxLayout:
+    """Summary: A column holding a label above its input."""
+    column = QVBoxLayout()
+    column.setSpacing(4)
+    label = QLabel(text)
+    label.setBuddy(widget)
+    column.addWidget(label)
+    column.addWidget(widget)
+    return column
+
+
+def field_row(*fields: tuple[str, QWidget]) -> QHBoxLayout:
+    """Summary: Labelled inputs side by side, each given the same width."""
+    row = QHBoxLayout()
+    row.setSpacing(12)
+    for text, widget in fields:
+        row.addLayout(labelled(text, widget), 1)
+    return row
+
+
+def choice_box(values, placeholder: str = "Select…") -> QComboBox:
+    """Summary: A drop-down whose first entry means "nothing chosen"."""
+    box = QComboBox()
+    box.addItem(placeholder, None)
+    for value in values:
+        box.addItem(str(value), str(value))
+    return box
+
+
+def select_data(box: QComboBox, value) -> None:
+    """Summary: Select the entry that carries a value; keep the first if absent."""
+    position = box.findData(value)
+    box.setCurrentIndex(max(position, 0))
+
+
+class FormDialog(QDialog):
+    """A modal form. It stays open until the controller closes it.
+
+    Detailed:
+        The primary button emits `submitted`; the controller validates through
+        a service and either shows the problem here or closes the window.
+        With submit_text=None the dialog only displays information.
+    """
+
+    submitted = Signal()
+
+    def __init__(
+        self,
+        title: str,
+        submit_text: str | None = "Save",
+        parent: QWidget | None = None,
+        width: int = 520,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setModal(True)
+        self.setMinimumWidth(width)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(10)
+        heading = QLabel(title)
+        heading.setObjectName("pageTitle")
+        layout.addWidget(heading)
+
+        self.body = QVBoxLayout()
+        self.body.setSpacing(8)
+        layout.addLayout(self.body, 1)
+
+        self.message_label = QLabel()
+        self.message_label.setWordWrap(True)
+        self.message_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.message_label.hide()
+        layout.addWidget(self.message_label)
+
+        buttons = QHBoxLayout()
+        self.button_row = buttons
+        buttons.addStretch()
+        self.cancel_button = QPushButton("Cancel" if submit_text else "Close")
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.clicked.connect(self.reject)
+        buttons.addWidget(self.cancel_button)
+        self.submit_button: QPushButton | None = None
+        if submit_text:
+            self.submit_button = QPushButton(submit_text)
+            self.submit_button.setObjectName("primary")
+            self.submit_button.setDefault(True)
+            self.submit_button.clicked.connect(self._submit)
+            buttons.addWidget(self.submit_button)
+        layout.addLayout(buttons)
+
+    def add_action_button(self, text: str) -> QPushButton:
+        """Summary: Add another button to the left of Cancel (for example Reject)."""
+        button = QPushButton(text)
+        button.setAutoDefault(False)
+        self.button_row.insertWidget(1, button)
+        return button
+
+    def add_note(self, text: str) -> QLabel:
+        """Summary: Add a wrapped explanation line."""
+        label = QLabel(text)
+        label.setObjectName("muted")
+        label.setWordWrap(True)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        self.body.addWidget(label)
+        return label
+
+    def add_row(self, *fields: tuple[str, QWidget]) -> None:
+        """Summary: Add labelled inputs side by side."""
+        self.body.addLayout(field_row(*fields))
+
+    def show_error(self, text: str) -> None:
+        """Summary: Show why the form was not accepted."""
+        self.message_label.setObjectName("error")
+        refresh_style(self.message_label)
+        self.message_label.setText(text)
+        self.message_label.show()
+        self.fit_height()
+
+    def clear_message(self) -> None:
+        """Summary: Hide the message line."""
+        self.message_label.clear()
+        self.message_label.hide()
+
+    def fit_height(self) -> None:
+        """Summary: Grow so that wrapped text never squeezes the inputs."""
+        layout = self.layout()
+        layout.activate()
+        width = max(self.width(), self.minimumWidth())
+        needed = layout.totalHeightForWidth(width)
+        if needed <= 0:
+            needed = layout.totalSizeHint().height()
+        if needed > self.height():
+            self.resize(width, needed)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.fit_height()
+
+    def _submit(self) -> None:
+        self.submitted.emit()
