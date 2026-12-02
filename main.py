@@ -7,6 +7,7 @@ Detailed:
 Usage:
     .venv\\Scripts\\python.exe main.py
     .venv\\Scripts\\python.exe main.py --self-check   (checks the installation)
+    .venv\\Scripts\\python.exe main.py --smoke-test FOLDER   (visits every screen; test database only)
 """
 
 import sys
@@ -29,6 +30,13 @@ def main() -> int:
     if "--self-check" in sys.argv:
         from app.selfcheck import run_self_check
         return run_self_check()
+    if "--smoke-test" in sys.argv:
+        from pathlib import Path
+
+        from app.smoketest import run_smoke_test
+        position = sys.argv.index("--smoke-test") + 1
+        folder = Path(sys.argv[position]) if position < len(sys.argv) else Path("smoke-test")
+        return run_smoke_test(folder)
     if "--version" in sys.argv:
         print(f"{APPLICATION_SHORT_NAME} {APP_VERSION}")
         return 0

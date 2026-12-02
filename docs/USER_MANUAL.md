@@ -26,7 +26,7 @@ There are two kinds of users:
 2. The first time, a new account must **choose its own password** (12 or more characters, with capital and small letters, a number and a symbol; it may not contain the user name or repeat the last three passwords).
 3. **Five wrong passwords in a row lock the account for 15 minutes.** The Administrator can unlock it sooner (*Users & Roles → Unlock*).
 4. After **15 minutes without activity** the screen locks. Type your password to continue, or sign out.
-5. **Dark mode / Light mode** is in the top bar. **Change password** and **Sign out** are there too. **‹ Back** and **Forward ›** (or Alt+Left, Alt+Right) move between pages you visited.
+5. The window can be made as small as 900 × 480 (a 1366 × 768 laptop at 150% scaling); the top bar then shows short labels. **Dark mode / Light mode** is in the top bar. **Change password** and **Sign out** are there too. **‹ Back** and **Forward ›** (or Alt+Left, Alt+Right) move between pages you visited.
 
 ## 3. Dashboard
 

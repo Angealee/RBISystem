@@ -1,8 +1,10 @@
 """Base window of the record forms: title, fields, message and buttons."""
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout,
+    QWidget,
 )
 
 from app.views.theme import refresh_style
@@ -73,9 +75,19 @@ class FormDialog(QDialog):
         heading.setObjectName("pageTitle")
         layout.addWidget(heading)
 
+        # The fields sit in a scroll area, so on a small or highly scaled screen (for example
+        # 1366x768 at 150%) a tall form scrolls instead of being cut off.
         self.body = QVBoxLayout()
         self.body.setSpacing(8)
-        layout.addLayout(self.body, 1)
+        self.body.setContentsMargins(0, 0, 8, 0)
+        self._content = QWidget()
+        self._content.setLayout(self.body)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setWidget(self._content)
+        layout.addWidget(self._scroll, 1)
 
         self.message_label = QLabel()
         self.message_label.setWordWrap(True)
@@ -132,16 +144,34 @@ class FormDialog(QDialog):
         self.message_label.clear()
         self.message_label.hide()
 
+    def _screen_limit(self) -> int:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        return int(screen.availableGeometry().height() * 0.92)
+
     def fit_height(self) -> None:
-        """Summary: Grow so that wrapped text never squeezes the inputs."""
+        """Summary: Grow so that wrapped text never squeezes the inputs, but never past the screen.
+
+        Detailed:
+            When the form is taller than the screen the fields scroll.
+        """
         layout = self.layout()
-        layout.activate()
         width = max(self.width(), self.minimumWidth())
+        content = self.body.totalHeightForWidth(max(width - 52, 100))
+        if content <= 0:
+            content = self._content.sizeHint().height()
+        self._scroll.setMinimumHeight(content + 2)
+        layout.activate()
         needed = layout.totalHeightForWidth(width)
         if needed <= 0:
             needed = layout.totalSizeHint().height()
-        if needed > self.height():
-            self.resize(width, needed)
+        limit = self._screen_limit()
+        if needed > limit:
+            self._scroll.setMinimumHeight(max(120, content + 2 - (needed - limit)))
+            layout.activate()
+            needed = limit
+        target = min(needed, limit)
+        if target > self.height() or self.height() > limit:
+            self.resize(width, target)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)

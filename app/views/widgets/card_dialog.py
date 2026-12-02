@@ -1,9 +1,9 @@
 """Base window of the sign-in style screens: one centred card."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from app.core.config import APPLICATION_SHORT_NAME
@@ -47,7 +47,6 @@ class CardDialog(QDialog):
             self.theme_button.clicked.connect(self.theme_toggle_requested)
             top.addWidget(self.theme_button)
         outer.addLayout(top)
-        outer.addStretch(1)
 
         self.card = QFrame()
         self.card.setObjectName("card")
@@ -82,12 +81,23 @@ class CardDialog(QDialog):
         self.button_row = QHBoxLayout()
         layout.addLayout(self.button_row)
 
-        centred = QHBoxLayout()
+        # The card sits in a scroll area: on a small or highly scaled screen a tall card
+        # scrolls instead of being cut off.
+        holder = QWidget()
+        centred = QVBoxLayout(holder)
+        centred.setContentsMargins(0, 0, 0, 0)
         centred.addStretch(1)
-        centred.addWidget(self.card)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.card)
+        row.addStretch(1)
+        centred.addLayout(row)
         centred.addStretch(1)
-        outer.addLayout(centred)
-        outer.addStretch(1)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setWidget(holder)
+        outer.addWidget(self._scroll, 1)
 
     def add_field(self, text: str, widget: QWidget, layout: QVBoxLayout | None = None) -> None:
         """Summary: Add a labelled input to the form (or to a given column)."""
@@ -147,10 +157,17 @@ class CardDialog(QDialog):
         if needed <= 0:
             needed = layout.totalSizeHint().height()
         self.card.setMinimumHeight(needed)
+        self._scroll.setMinimumHeight(min(needed + 16, self._screen_limit() - 60))
+
+    def _screen_limit(self) -> int:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        return int(screen.availableGeometry().height() * 0.92)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self._fit_card()
+        if self.height() > self._screen_limit():
+            self.resize(self.width(), self._screen_limit())
 
     # Closing and Escape are decided by the controller.
     def reject(self) -> None:

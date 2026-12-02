@@ -3,16 +3,19 @@
 from collections.abc import Sequence
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from app.core.config import APP_VERSION, APPLICATION_NAME, APPLICATION_SHORT_NAME
-from app.views.theme import theme_button_text
+from app.views.theme import refresh_style, theme_button_text
 
 SIDEBAR_WIDTH = 230
+COMPACT_SIDEBAR_WIDTH = 188
+COMPACT_WIDTH = 1100      # below this the header and sidebar shrink (small or scaled screens)
+MINIMUM_WIDTH, MINIMUM_HEIGHT = 900, 480
 STATUS_MILLISECONDS = 6000
 
 
@@ -45,9 +48,16 @@ class MainWindow(QMainWindow):
         """
         super().__init__()
         self.setWindowTitle(f"{APPLICATION_SHORT_NAME} — {APPLICATION_NAME}")
-        self.resize(1180, 740)
-        self.setMinimumSize(980, 600)
+        available = (QGuiApplication.primaryScreen().availableGeometry()
+                     if QGuiApplication.primaryScreen() else None)
+        width, height = 1180, 740
+        if available is not None:        # never open bigger than the screen
+            width, height = min(width, int(available.width() * 0.96)), min(height, int(available.height() * 0.96))
+        self.resize(width, height)
+        self.setMinimumSize(MINIMUM_WIDTH, MINIMUM_HEIGHT)
 
+        self._compact = False
+        self._theme = "light"
         self.nav_buttons: dict[str, QPushButton] = {}
         self._titles: dict[str, str] = {}
         self._pages: dict[str, QWidget] = {}
@@ -80,6 +90,7 @@ class MainWindow(QMainWindow):
 
     def _build_sidebar(self, modules: Sequence[tuple[str, str, int]]) -> QFrame:
         sidebar = QFrame()
+        self._sidebar = sidebar
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(SIDEBAR_WIDTH)
         layout = QVBoxLayout(sidebar)
@@ -89,6 +100,7 @@ class MainWindow(QMainWindow):
         brand = QLabel(APPLICATION_SHORT_NAME)
         brand.setObjectName("brand")
         detail = QLabel("Barangay Inhabitant Records")
+        self._brand_detail = detail
         detail.setObjectName("brandDetail")
         layout.addWidget(brand)
         layout.addWidget(detail)
@@ -140,6 +152,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.name_label)
         self.role_label = QLabel(role_name)
         self.role_label.setObjectName("badge")
+        self.role_label.setToolTip(full_name)
         layout.addWidget(self.role_label)
 
         self.theme_button = QPushButton(theme_button_text("light"))
@@ -213,7 +226,38 @@ class MainWindow(QMainWindow):
 
     def set_theme_name(self, theme: str) -> None:
         """Summary: Update the theme button after a switch."""
-        self.theme_button.setText(theme_button_text(theme))
+        self._theme = theme
+        self._show_theme_text()
+
+    def _show_theme_text(self) -> None:
+        text = theme_button_text(self._theme)
+        self.theme_button.setText(text.split()[0] if self._compact else text)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._apply_compact(event.size().width() < COMPACT_WIDTH)
+
+    def _apply_compact(self, compact: bool) -> None:
+        """Summary: Shrink the sidebar and shorten the header on narrow windows.
+
+        Detailed:
+            A 1366x768 screen at 150% scaling is only about 900 pixels wide, so the
+            full header would not fit. Full texts return in the tooltips.
+        """
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self._sidebar.setFixedWidth(COMPACT_SIDEBAR_WIDTH if compact else SIDEBAR_WIDTH)
+        self._brand_detail.setVisible(not compact)
+        self.name_label.setVisible(not compact)
+        self.back_button.setText("‹" if compact else "‹ Back")
+        self.forward_button.setText("›" if compact else "Forward ›")
+        self.password_button.setText("Password" if compact else "Change password")
+        self.password_button.setToolTip("Change password")
+        self._show_theme_text()
+        for button in self.nav_buttons.values():
+            button.setProperty("compact", compact)
+            refresh_style(button)
 
     def show_notice(self, text: str) -> None:
         """Summary: Show a short message in the status bar."""

@@ -124,7 +124,7 @@ def test_first_run_sign_in_lock_and_sign_out(start_app, settings):
     app.window.theme_button.click()
     assert app.theme.theme == "dark"
     assert load_settings().theme == "dark"
-    assert app.window.theme_button.text() == "Light mode"
+    assert app.window.theme_button.text().startswith("Light")   # "Light mode", or "Light" in a narrow window
 
     app.window.sign_out_button.click()
     assert isinstance(app.window, LoginView)

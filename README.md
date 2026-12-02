@@ -95,7 +95,7 @@ Settings are in `%APPDATA%\RBI System\config.ini` (no passwords) and logs in `%A
 .venv\Scripts\python.exe scripts\build_exe.py
 ```
 
-It uses PyInstaller to produce `dist\RBI-System-1.0.0\` (and a `.zip`) with `RBISystem\RBISystem.exe` (the application), `RBISetup\RBISetup.exe` (database, administrator, barangay name, demo data, defense demo) and the documents, then runs the built program's self-check. `dist\` and `build\` are not committed. Check any installation with `main.py --self-check` or `RBISystem.exe --self-check`.
+It uses PyInstaller to produce `dist\RBI-System-1.0.0\` (and a `.zip`) with `RBISystem\RBISystem.exe` (the application), `RBISetup\RBISetup.exe` (database, administrator, barangay name, demo data, defense demo) and the documents, then runs the built program's self-check. `dist\` and `build\` are not committed. Check any installation with `main.py --self-check` or `RBISystem.exe --self-check`; `RBISystem.exe --smoke-test FOLDER` (needs `RBI_SMOKE_USER` and `RBI_SMOKE_PASSWORD` of a **test** account) walks through every screen and saves a picture of each.
 
 Before real use, replace the sample barangay name (reports print it):
 
@@ -140,7 +140,7 @@ It asks for a password for a new `demo_admin` account. Then set `name = rbi_db_d
 .venv\Scripts\python.exe -m pytest
 ```
 
-Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_backup_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (501 tests) takes about 3 minutes and never touches `rbi_db`.
+Unit tests need nothing else. Integration tests need `i.env` and rebuild only databases ending in `_test` (`rbi_db_test`, `rbi_db_records_test`, `rbi_db_demo_test`, `rbi_db_backup_test`, `rbi_db_firstrun_test`); they are skipped without it. The full suite (514 tests) takes about 3 minutes and never touches `rbi_db`.
 
 ## How it is built
 
@@ -180,4 +180,4 @@ Layers, top to bottom: **views** (Qt screens) → **controllers** → **services
 
 ## Reports
 
-[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md) · [Phase 8](docs/PHASE8_REPORT.md): what was built, the choices made and what is not verified.
+[Phase 3](docs/PHASE3_REPORT.md) · [Phase 4](docs/PHASE4_REPORT.md) · [Phase 5](docs/PHASE5_REPORT.md) · [Phase 6](docs/PHASE6_REPORT.md) · [Phase 7](docs/PHASE7_REPORT.md) · [Phase 8](docs/PHASE8_REPORT.md) · [Phase 9](docs/PHASE9_REPORT.md): what was built, the choices made and what is not verified.

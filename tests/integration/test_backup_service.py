@@ -137,9 +137,10 @@ def test_restore_returns_the_data_to_the_backup(backup_services, backup_root, db
     assert backup_root.query_all(
         "SELECT user_id, password_hash FROM users ORDER BY user_id") == accounts_before
     assert audit_count(backup_root) > audit_before                # history only ever grows
-    events = [e["action"] for e in backup_root.query_all(
-        "SELECT action FROM audit_trails ORDER BY audit_id DESC LIMIT 400")]
-    assert "DB_RESTORE" in events and "BACKUP" in events
+    for action in ("DB_RESTORE", "BACKUP"):
+        assert backup_root.query_one(
+            "SELECT COUNT(*) AS n FROM audit_trails WHERE action = %s AND user_id = %s",
+            (action, admin.sessions.require().user_id))["n"] >= 1
 
 
 def test_the_safety_backup_can_undo_a_restore(backup_services, backup_root, dba_settings, tmp_path):
@@ -337,3 +338,11 @@ def backup_root_password() -> str:
 @pytest.fixture(autouse=True)
 def _remember_admin_password(backup_world):
     _CURRENT["password"] = backup_world.admin.password
+
+
+def test_two_backups_in_the_same_second_keep_both_files(backup_services, tmp_path):
+    admin = backup_services("admin")
+    infos = [admin.backup.create(tmp_path) for _ in range(4)]
+    assert len({info.path for info in infos}) == 4
+    assert all(info.is_trustworthy for info in infos)
+    assert len(list(tmp_path.glob("*.rbibackup"))) == 4

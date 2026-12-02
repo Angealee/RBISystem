@@ -192,7 +192,11 @@ class BackupService:
             raise ValidationError(
                 f"The backup folder cannot be used ({error.strerror}).") from None
         stamp = datetime.now()
-        name = f"rbi_{stamp:%Y%m%d_%H%M%S}" + (f"_{label}" if label else "") + EXTENSION
+        base = f"rbi_{stamp:%Y%m%d_%H%M%S}" + (f"_{label}" if label else "")
+        name, number = base + EXTENSION, 1
+        while (folder / name).exists():      # two backups in the same second keep both files
+            number += 1
+            name = f"{base}-{number}{EXTENSION}"
         path = folder / name
         temporary = path.with_name(name + ".part")
         sidecar = _checksum_file(path)

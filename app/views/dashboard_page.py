@@ -14,6 +14,7 @@ from app.views.records_page import MessageLine
 
 CHART_ASPECT = 3.6 / 6.4
 CHART_MINIMUM_WIDTH = 360
+WIDE_PAGE = 800      # page width from which the figures use 4 columns and the charts 2
 
 
 class KpiTile(QFrame):
@@ -167,23 +168,21 @@ class DashboardPage(QWidget):
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
 
-        grid = QGridLayout()
-        grid.setSpacing(10)
+        self._tile_grid = QGridLayout()
+        self._tile_grid.setSpacing(10)
         self.tiles: dict[str, KpiTile] = {}
-        for position, (key, label) in enumerate(self.KPI_LABELS):
-            tile = KpiTile(label)
-            self.tiles[key] = tile
-            grid.addWidget(tile, position // 4, position % 4)
-        self.body.addLayout(grid)
+        for key, label in self.KPI_LABELS:
+            self.tiles[key] = KpiTile(label)
+        self.body.addLayout(self._tile_grid)
 
-        charts = QGridLayout()
-        charts.setSpacing(10)
+        self._chart_grid = QGridLayout()
+        self._chart_grid.setSpacing(10)
         self.charts: dict[str, ChartCard] = {}
-        for position, (key, title) in enumerate(self.CHARTS):
-            card = ChartCard(title)
-            self.charts[key] = card
-            charts.addWidget(card, position // 2, position % 2)
-        self.body.addLayout(charts)
+        for key, title in self.CHARTS:
+            self.charts[key] = ChartCard(title)
+        self.body.addLayout(self._chart_grid)
+        self._columns: tuple[int, int] | None = None
+        self._arrange(4, 2)
 
         self.admin_box = QWidget()
         admin_layout = QVBoxLayout(self.admin_box)
@@ -214,6 +213,28 @@ class DashboardPage(QWidget):
 
         self.message_line = MessageLine()
         outer.addWidget(self.message_line)
+
+    # ------------------------------------------------------------
+    # Layout that follows the width
+    # ------------------------------------------------------------
+    def _arrange(self, tile_columns: int, chart_columns: int) -> None:
+        """Summary: Lay the figures and charts out in the given number of columns."""
+        if self._columns == (tile_columns, chart_columns):
+            return
+        self._columns = (tile_columns, chart_columns)
+        for grid, widgets, columns in (
+            (self._tile_grid, list(self.tiles.values()), tile_columns),
+            (self._chart_grid, list(self.charts.values()), chart_columns),
+        ):
+            for widget in widgets:
+                grid.removeWidget(widget)
+            for position, widget in enumerate(widgets):
+                grid.addWidget(widget, position // columns, position % columns)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        wide = event.size().width() >= WIDE_PAGE
+        self._arrange(4 if wide else 2, 2 if wide else 1)
 
     # ------------------------------------------------------------
     # Showing data

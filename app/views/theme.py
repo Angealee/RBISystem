@@ -114,6 +114,7 @@ QPushButton#navButton {{
     background: transparent; color: {sidebar_text}; border: 1px solid transparent;
     border-radius: 6px; text-align: left; padding: 9px 12px;
 }}
+QPushButton#navButton[compact="true"] {{ padding: 5px 10px; }}
 QPushButton#navButton:hover {{ background: {sidebar_hover}; }}
 QPushButton#navButton:focus {{ border-color: {sidebar_text}; }}
 QPushButton#navButton:checked {{
