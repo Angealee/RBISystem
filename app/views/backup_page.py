@@ -4,14 +4,32 @@ from collections.abc import Sequence
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout,
+    QWidget,
 )
 
 from app.models.backup import BackupInfo
 from app.views.records_page import MessageLine
 from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.info_button import InfoButton
 from app.views.widgets.record_table import Column, RecordTable
 
+BACKUP_DETAILS = (
+    "A backup holds the residents' data: streets, zones, sitios, households, residents and "
+    "registrations.\n\nIt does not hold accounts, passwords or the audit trail, and a restore "
+    "never changes them.\n\nBackups contain personal information: keep them safe.")
+# database table -> what the screens call its records
+CONTENTS = {
+    "streets": "streets", "zone": "zones", "sitio": "sitios", "households": "households",
+    "inhabitants": "residents", "inhabitant_registrations": "registrations",
+}
+# checksum value -> (short status, pill colour)
+STATUS = {
+    "ok": ("Verified", "success"),
+    "changed": ("Changed", "danger"),
+    "missing": ("No checksum", "warning"),
+    "unreadable": ("Unreadable", "danger"),
+}
 CHECKSUM_TEXT = {
     "ok": "Verified",
     "changed": "Changed after it was made: do not use",
@@ -25,6 +43,21 @@ def checksum_text(info: BackupInfo) -> str:
     return info.problem or CHECKSUM_TEXT.get(info.checksum, info.checksum)
 
 
+def status(info: BackupInfo) -> tuple[str, str]:
+    """Summary: The short status of a backup and the colour of its pill."""
+    if info.problem and info.checksum == "ok":
+        return "Damaged", "danger"
+    return STATUS.get(info.checksum, (info.checksum, "warning"))
+
+
+def status_text(info: BackupInfo) -> str:
+    return status(info)[0]
+
+
+def status_kind(info: BackupInfo) -> str:
+    return status(info)[1]
+
+
 def size_text(size: int) -> str:
     return f"{size / 1024:,.0f} KB" if size < 1024 * 1024 else f"{size / 1024 / 1024:,.1f} MB"
 
@@ -33,9 +66,9 @@ COLUMNS = (
     Column("Created", lambda b: "" if b.created_at is None else f"{b.created_at:%Y-%m-%d %H:%M}"),
     Column("File", lambda b: b.name, stretch=True),
     Column("By", lambda b: b.created_by),
-    Column("Rows", lambda b: f"{b.rows:,}"),
-    Column("Size", lambda b: size_text(b.size_bytes)),
-    Column("Check", checksum_text, stretch=True),
+    Column("Rows", lambda b: f"{b.rows:,}", numeric=True),
+    Column("Size", lambda b: size_text(b.size_bytes), numeric=True),
+    Column("Status", status_text, pill=status_kind, tooltip=checksum_text),
 )
 ACTIONS = (
     ("backup", "Back up now"),
@@ -60,26 +93,32 @@ class BackupPage(QWidget):
         self.action_bar.triggered.connect(self.action_requested)
         self.action_buttons = self.action_bar.handles
         top = QHBoxLayout()
+        note = QLabel("A copy of the residents' records. Keep one on another drive.")
+        note.setObjectName("muted")
+        top.addWidget(note)
+        self.info = InfoButton(BACKUP_DETAILS, "backups")
+        top.addWidget(self.info)
         top.addStretch(1)
         top.addWidget(self.action_bar)
         layout.addLayout(top)
 
-        note = QLabel(
-            "A backup holds the residents' data: streets, zones, sitios, households, residents "
-            "and registrations. It does not hold accounts, passwords or the audit trail, and a "
-            "restore never changes them. Backups contain personal information: keep them safe.")
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-
+        # Where the backups go: a quiet line, not a form field.
         folder_row = QHBoxLayout()
-        folder_row.addWidget(QLabel("Folder"))
-        self.folder = QLineEdit()
-        self.folder.setReadOnly(True)
-        folder_row.addWidget(self.folder, 1)
-        self.change_folder = QPushButton("Change…")
+        caption = QLabel("Folder:")
+        caption.setObjectName("caption")
+        folder_row.addWidget(caption)
+        self.folder = QLabel("")
+        self.folder.setObjectName("caption")
+        self.folder.setTextFormat(Qt.TextFormat.PlainText)
+        self.folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.folder.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        self.folder.setMinimumWidth(80)  # a long path is clipped, with the rest in the tooltip
+        folder_row.addWidget(self.folder)
+        self.change_folder = QPushButton("Change folder")
+        self.change_folder.setObjectName("link")
         self.change_folder.clicked.connect(self._folder_clicked)
         folder_row.addWidget(self.change_folder)
+        folder_row.addStretch(1)
         layout.addLayout(folder_row)
 
         self.table = RecordTable(COLUMNS)
@@ -128,11 +167,12 @@ class BackupPage(QWidget):
     # ------------------------------------------------------------
     def set_folder(self, folder: str) -> None:
         self.folder.setText(folder)
+        self.folder.setToolTip(folder)
 
     def set_backups(self, backups: Sequence[BackupInfo]) -> None:
         self.table.set_rows(backups)
         if not backups:
-            self.detail.setText("There are no backups in this folder yet.")
+            self.detail.setText("")  # the empty list already says so
 
     def selected(self) -> BackupInfo | None:
         return self.table.selected()
@@ -144,9 +184,10 @@ class BackupPage(QWidget):
         backup = self.selected()
         if backup is None:
             return
-        counts = ", ".join(f"{name.replace('_', ' ')} {count:,}" for name, count in
-                           backup.tables.items())
-        self.detail.setText(counts if counts else checksum_text(backup))
+        counts = " · ".join(f"{count:,} {CONTENTS.get(name, name)}" for name, count in
+                            backup.tables.items())
+        self.detail.setText(
+            counts if counts and backup.is_trustworthy else checksum_text(backup))
 
     def set_busy(self, busy: bool) -> None:
         """Summary: Disable the buttons while a backup or restore is running."""

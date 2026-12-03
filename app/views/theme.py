@@ -185,6 +185,7 @@ QFrame#tile {{ background: {surface}; border: 1px solid {border}; border-radius:
 QFrame#raised {{ background: {surface_raised}; border: 1px solid {border}; border-radius: 12px; }}
 QLabel#tileValue {{ font-size: 30px; font-weight: 600; }}
 QLabel#tileLabel {{ color: {muted}; font-size: 13px; font-weight: 500; }}
+QFrame#sidePanel {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
 QFrame#header {{ background: {surface}; border: none; border-bottom: 1px solid {border}; }}
 
 /* ---- Inputs ---- */
@@ -351,8 +352,35 @@ QTabBar::tab {{
 }}
 QTabBar::tab:hover {{ color: {text}; }}
 QTabBar::tab:selected {{ color: {text}; border-bottom: 2px solid {accent}; font-weight: 600; }}
+
+/* ---- Segmented controls (switches and tab bars drawn as one strip) ---- */
+QPushButton#segment, QTabWidget#segmented QTabBar::tab {{
+    background: {surface}; color: {muted}; border: 1px solid {border_strong};
+    border-right-width: 0; border-radius: 0; padding: 6px 14px; min-height: 20px;
+    font-weight: 600; font-size: 13px;
+}}
+QPushButton#segment[position="first"], QTabWidget#segmented QTabBar::tab:first {{
+    border-top-left-radius: 8px; border-bottom-left-radius: 8px;
+}}
+QPushButton#segment[position="last"], QTabWidget#segmented QTabBar::tab:last {{
+    border-right-width: 1px; border-top-right-radius: 8px; border-bottom-right-radius: 8px;
+}}
+QPushButton#segment:hover, QTabWidget#segmented QTabBar::tab:hover {{ color: {text}; background: {surface_hover}; }}
+QPushButton#segment:checked, QTabWidget#segmented QTabBar::tab:selected {{
+    background: {accent_soft}; color: {accent_soft_text}; border-bottom: 1px solid {border_strong};
+}}
+QPushButton#segment:focus {{ border: 2px solid {focus}; padding: 5px 13px; }}
+QTabWidget#segmented QTabBar::tab:selected:focus {{ border: 2px solid {focus}; padding: 5px 13px; }}
 QStatusBar {{ background: {surface}; color: {muted}; border-top: 1px solid {border}; font-size: 12px; }}
 """
+
+
+_active_theme = "light"
+
+
+def current_palette() -> Palette:
+    """Summary: The colours now in use, for the few things a widget paints itself."""
+    return PALETTES[_active_theme]
 
 
 def font_family() -> str:
@@ -490,6 +518,8 @@ class ThemeManager(QObject):
         return self._theme
 
     def _apply(self) -> None:
+        global _active_theme
+        _active_theme = self._theme
         self._application.setPalette(_qt_palette(PALETTES[self._theme]))
         self._application.setStyleSheet(build_stylesheet(self._theme))
 

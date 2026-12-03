@@ -4,16 +4,21 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QKeyEvent
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics, QKeyEvent, QPainter
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QTableView, QWidget,
+    QAbstractItemView, QApplication, QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QStyle,
+    QStyledItemDelegate, QStyleOptionViewItem, QTableView, QWidget,
 )
 
+from app.views.theme import current_palette
 from app.views.widgets.empty_state import EmptyState
 
 EMPTY_CELL = "—"
 ROW_HEIGHT = 40
+PILL_ROLE = Qt.ItemDataRole.UserRole + 1
+PILL_PADDING = 10
+_NUMBER_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
 
 @dataclass(frozen=True)
@@ -25,6 +30,9 @@ class Column:
     sort_key: str | None = None  # None: the column cannot be sorted
     stretch: bool = False
     default_visible: bool = True  # False: offered in the Columns menu only
+    numeric: bool = False  # numbers are right-aligned
+    pill: Callable[[Any], str] | None = None  # "success", "warning" or "danger"
+    tooltip: Callable[[Any], str] | None = None  # when it says more than the cell
 
 
 def _record_identity(record: Any) -> object:
@@ -34,6 +42,50 @@ def _record_identity(record: Any) -> object:
         if value:
             return value
     return None
+
+
+class PillDelegate(QStyledItemDelegate):
+    """Draws a short status as a coloured pill; the row keeps its own highlight."""
+
+    @staticmethod
+    def _font(option: QStyleOptionViewItem) -> QFont:
+        font = QFont(option.font)
+        font.setPixelSize(12)
+        font.setWeight(QFont.Weight.DemiBold)
+        return font
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        blank = QStyleOptionViewItem(option)
+        self.initStyleOption(blank, index)
+        text, blank.text = blank.text, ""
+        widget = blank.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, blank, painter, widget)
+
+        palette = current_palette()
+        kind = index.data(PILL_ROLE)
+        background = getattr(palette, f"{kind}_soft")
+        foreground = getattr(palette, f"{kind}_soft_text")
+        font = self._font(option)
+        metrics = QFontMetrics(font)
+        width = min(metrics.horizontalAdvance(text) + 2 * PILL_PADDING, option.rect.width() - 8)
+        height = metrics.height() + 6
+        pill = QRectF(option.rect.x() + 8, option.rect.center().y() - height / 2 + 0.5,
+                      width, height)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(background))
+        painter.drawRoundedRect(pill, height / 2, height / 2)
+        painter.setPen(QColor(foreground))
+        painter.setFont(font)
+        painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
+        metrics = QFontMetrics(self._font(option))
+        text = str(index.data() or "")
+        return QSize(metrics.horizontalAdvance(text) + 2 * PILL_PADDING + 20, ROW_HEIGHT)
 
 
 class RecordModel(QAbstractTableModel):
@@ -56,17 +108,28 @@ class RecordModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self.columns)
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or role not in (
-            Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole
-        ):
+        if not index.isValid():
             return None
-        value = self.columns[index.column()].value(self.rows[index.row()])
+        column, record = self.columns[index.column()], self.rows[index.row()]
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return _NUMBER_ALIGNMENT if column.numeric else None
+        if role == PILL_ROLE:
+            return None if column.pill is None else column.pill(record)
+        if role == Qt.ItemDataRole.ToolTipRole and column.tooltip is not None:
+            return column.tooltip(record)
+        if role not in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return None
+        value = column.value(record)
         return EMPTY_CELL if value is None or value == "" else str(value)
 
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole):
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+        if orientation != Qt.Orientation.Horizontal:
+            return None
+        if role == Qt.ItemDataRole.DisplayRole:
             return self.columns[section].header
+        if role == Qt.ItemDataRole.TextAlignmentRole and self.columns[section].numeric:
+            return _NUMBER_ALIGNMENT
         return None
 
 
@@ -112,6 +175,8 @@ class RecordTable(QTableView):
             mode = (QHeaderView.ResizeMode.Stretch if column.stretch
                     else QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(position, mode)
+            if column.pill is not None:
+                self.setItemDelegateForColumn(position, PillDelegate(self))
         header.sectionClicked.connect(self._header_clicked)
         self.selectionModel().selectionChanged.connect(self._selection_moved)
         self.doubleClicked.connect(self._double_clicked)

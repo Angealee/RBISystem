@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget,
+    QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QSplitter, QVBoxLayout, QWidget,
 )
 
 from app.models.audit_trail import AuditTrail
@@ -13,13 +13,15 @@ from app.models.backup import FacetOptions
 from app.models.forms import AuditQuery
 from app.models.listings import Page
 from app.utils.validators import SEARCH_LENGTH
-from app.views.dialogs.record_dialogs import describe_changes
 from app.views.records_page import MessageLine
 from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.audit_details import AuditDetails
 from app.views.widgets.filter_bar import FilterBar
 from app.views.widgets.record_table import Column, Pager, RecordTable
 
 SEARCH_DELAY_MS = 350
+SIDE_BY_SIDE = 760  # narrower pages put the details below the list
+PANEL_WIDTHS = (320, 400)  # the panel takes two fifths of the width, within these limits
 NO_DATE = QDate(2000, 1, 1)         # the "any date" value of the date boxes
 COLUMNS = (
     Column("When", lambda e: f"{e.created_at:%Y-%m-%d %H:%M:%S}", "when"),
@@ -113,12 +115,17 @@ class AuditPage(QWidget):
         ), self.action_bar)
         self.filter_bar.clear_requested.connect(self.clear_filters)
         layout.addWidget(self.filter_bar)
-        layout.addWidget(self.table, 3)
-        self.details = QPlainTextEdit()
-        self.details.setReadOnly(True)
-        self.details.setPlaceholderText("Select an entry to see what changed.")
-        self.details.setMinimumHeight(110)
-        layout.addWidget(self.details, 1)
+        self.details = AuditDetails()
+        self.details.hide()
+        self.details.close_requested.connect(self._close_details)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(10)
+        self.splitter.addWidget(self.table)
+        self.splitter.addWidget(self.details)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
+        layout.addWidget(self.splitter, 1)
 
         bottom = QHBoxLayout()
         self.message_line = MessageLine()
@@ -235,18 +242,40 @@ class AuditPage(QWidget):
         self._page = result.page
         self.table.set_rows(result.items)
         self.pager.set_state(result.page, result.page_count, result.total)
-        if not result.items:
-            self.details.setPlainText("")
 
     def _show_details(self) -> None:
+        """Open the panel for the chosen entry; close it when nothing is chosen."""
         entry = self.table.selected()
         if entry is None:
+            self.details.hide()
             return
-        text = describe_changes(entry)
-        self.details.setPlainText(
-            f"{text}\nSource: {'application event' if entry.source == 'APP' else 'database trigger'}"
-            f"   Database login: {entry.db_account}")
+        self.details.show_entry(entry)
+        if self.details.isHidden():
+            self.details.show()
+            self._divide()
         self.entry_selected.emit()
+
+    def _close_details(self) -> None:
+        self.table.clearSelection()
+        self.table.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _divide(self) -> None:
+        """Share the space between the list and the panel."""
+        side_by_side = self.splitter.orientation() == Qt.Orientation.Horizontal
+        total = self.splitter.width() if side_by_side else self.splitter.height()
+        narrowest, widest = PANEL_WIDTHS
+        panel = min(widest, max(narrowest, total * 2 // 5)) if side_by_side else total // 2
+        self.splitter.setSizes([max(total - panel, 1), panel])
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        wanted = (Qt.Orientation.Horizontal if event.size().width() >= SIDE_BY_SIDE
+                  else Qt.Orientation.Vertical)
+        if wanted != self.splitter.orientation():
+            self.splitter.setOrientation(wanted)
+        if not self.details.isHidden():
+            # Once the splitter has its new size: the panel must not keep a wide window's width.
+            QTimer.singleShot(0, self._divide)
 
     def show_error(self, text: str) -> None:
         self.message_line.show_message(text, "error")

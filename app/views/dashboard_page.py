@@ -1,41 +1,60 @@
-"""Dashboard: key figures, four charts and (for the Administrator) a monitoring panel."""
+"""Dashboard: four headline figures and four charts; the Administrator also gets "System health"."""
 
 from collections.abc import Sequence
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QScrollArea,
-    QSizePolicy, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QPushButton, QScrollArea, QSizePolicy,
+    QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from app.models.reports import AdminPanel, DashboardKpis
 from app.views.records_page import MessageLine
+from app.views.widgets.record_table import Column, RecordTable
+from app.views.widgets.segmented import SegmentedSwitch, segmented_tabs
 
 CHART_ASPECT = 3.6 / 6.4
 CHART_MINIMUM_WIDTH = 360
 TILES_WIDE = 760     # page width from which the figures use 4 columns ...
 CHARTS_WIDE = 880    # ... and the charts 2 (two charts need about 840 px)
+HEALTH_TAB = 1
+
+EVENT_COLUMNS = (
+    Column("When", lambda e: f"{e.created_at:%Y-%m-%d %H:%M}"),
+    Column("User", lambda e: e.username),
+    Column("Action", lambda e: e.action),
+    Column("Description", lambda e: e.description, stretch=True),
+)
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count:,} {word}" if count == 1 else f"{count:,} {word}s"
 
 
 class KpiTile(QFrame):
-    """One big number with its label."""
+    """One big number, its label, and one line that puts it in context."""
 
     def __init__(self, label: str) -> None:
         super().__init__()
         self.setObjectName("tile")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(0)
-        self.value = QLabel("—")
-        self.value.setObjectName("tileValue")
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(2)
         self.caption = QLabel(label)
         self.caption.setObjectName("tileLabel")
-        layout.addWidget(self.value)
-        layout.addWidget(self.caption)
+        self.value = QLabel("—")
+        self.value.setObjectName("tileValue")
+        self.detail = QLabel("")
+        self.detail.setObjectName("caption")
+        for part in (self.caption, self.value, self.detail):
+            part.setWordWrap(True)
+            layout.addWidget(part)
+        layout.addStretch(1)
 
-    def set_value(self, text: str) -> None:
+    def set_value(self, text: str, detail: str = "") -> None:
         self.value.setText(text)
+        self.detail.setText(detail)
 
 
 class _ChartPicture(QLabel):
@@ -72,22 +91,27 @@ class _ChartPicture(QLabel):
 
 
 class ChartCard(QFrame):
-    """A titled chart that can be switched to a table of the same numbers."""
+    """A titled chart with a Chart | Table switch for the numbers behind it."""
 
     def __init__(self, title: str) -> None:
         super().__init__()
         self.setObjectName("tile")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setContentsMargins(16, 12, 16, 12)
         top = QHBoxLayout()
+        heading = QVBoxLayout()
+        heading.setSpacing(0)
         self.title = QLabel(title)
         self.title.setObjectName("sectionTitle")
-        top.addWidget(self.title, 1)
-        self.toggle = QPushButton("Show numbers")
-        self.toggle.setObjectName("small")
-        self.toggle.setCheckable(True)
-        self.toggle.toggled.connect(self._toggled)
-        top.addWidget(self.toggle)
+        self.summary = QLabel("")
+        self.summary.setObjectName("caption")
+        for part in (self.title, self.summary):
+            part.setWordWrap(True)
+            heading.addWidget(part)
+        top.addLayout(heading, 1)
+        self.view = SegmentedSwitch(("Chart", "Table"), f"Show {title.lower()} as")
+        self.view.changed.connect(self._switched)
+        top.addWidget(self.view, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(top)
         self.stack = QStackedWidget()
         self.picture = _ChartPicture()
@@ -115,9 +139,8 @@ class ChartCard(QFrame):
                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(r, c, item)
 
-    def _toggled(self, showing_numbers: bool) -> None:
-        self.stack.setCurrentWidget(self.table if showing_numbers else self.picture)
-        self.toggle.setText("Show chart" if showing_numbers else "Show numbers")
+    def _switched(self, index: int) -> None:
+        self.stack.setCurrentWidget(self.table if index else self.picture)
 
 
 class DashboardPage(QWidget):
@@ -125,12 +148,10 @@ class DashboardPage(QWidget):
 
     reload_requested = Signal()
 
+    # Four headline figures; the rest appear as the line under a tile or a chart title.
     KPI_LABELS = (
         ("total_residents", "Residents"), ("total_households", "Households"),
-        ("average_household_size", "Average household size"),
         ("senior_count", "Seniors (60 and over)"),
-        ("minor_count", "Minors (under 18)"), ("voting_age_count", "Aged 18 and over"),
-        ("new_this_month", "Added this month"),
         ("pending_registrations", "Registrations waiting"),
     )
     CHARTS = (
@@ -138,8 +159,8 @@ class DashboardPage(QWidget):
         ("civil", "Civil status"), ("months", "Registered per month"),
     )
     ADMIN_LABELS = (
-        ("active_users", "Active accounts"), ("failed_logins_24h", "Failed sign-ins (24 h)"),
-        ("direct_changes_24h", "Changes outside the app (24 h)"), ("last_backup", "Last backup"),
+        ("active_users", "Active accounts"), ("failed_logins_24h", "Failed sign-ins"),
+        ("direct_changes_24h", "Changes outside the app"), ("last_backup", "Last backup"),
     )
 
     def __init__(self) -> None:
@@ -154,66 +175,62 @@ class DashboardPage(QWidget):
         self.updated.setObjectName("muted")
         top.addWidget(self.updated, 1)
         self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.setToolTip("Read the figures again")
         self.refresh_button.clicked.connect(self.reload_requested)
         top.addWidget(self.refresh_button)
         outer.addLayout(top)
 
+        self.tabs = segmented_tabs(QTabWidget())
+        outer.addWidget(self.tabs, 1)
+        self._build_overview()
+        self._build_health()
+        self.set_admin(None)
+
+        self.message_line = MessageLine()
+        outer.addWidget(self.message_line)
+
+    def _scrolling_tab(self, title: str) -> tuple[QScrollArea, QVBoxLayout]:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         content = QWidget()
         content.setObjectName("page")
-        self.body = QVBoxLayout(content)
-        self.body.setContentsMargins(0, 0, 8, 0)
-        self.body.setSpacing(12)
+        body = QVBoxLayout(content)
+        body.setContentsMargins(0, 12, 8, 0)
+        body.setSpacing(12)
         scroll.setWidget(content)
-        outer.addWidget(scroll, 1)
+        self.tabs.addTab(scroll, title)
+        return scroll, body
 
+    def _build_overview(self) -> None:
+        _scroll, body = self._scrolling_tab("Overview")
         self._tile_grid = QGridLayout()
-        self._tile_grid.setSpacing(10)
-        self.tiles: dict[str, KpiTile] = {}
-        for key, label in self.KPI_LABELS:
-            self.tiles[key] = KpiTile(label)
-        self.body.addLayout(self._tile_grid)
+        self._tile_grid.setSpacing(12)
+        self.tiles: dict[str, KpiTile] = {key: KpiTile(label) for key, label in self.KPI_LABELS}
+        body.addLayout(self._tile_grid)
 
         self._chart_grid = QGridLayout()
-        self._chart_grid.setSpacing(10)
-        self.charts: dict[str, ChartCard] = {}
-        for key, title in self.CHARTS:
-            self.charts[key] = ChartCard(title)
-        self.body.addLayout(self._chart_grid)
+        self._chart_grid.setSpacing(12)
+        self.charts: dict[str, ChartCard] = {key: ChartCard(title) for key, title in self.CHARTS}
+        body.addLayout(self._chart_grid)
+        body.addStretch(1)
         self._columns: tuple[int, int] | None = None
         self._arrange(4, 2)
 
-        self.admin_box = QWidget()
-        admin_layout = QVBoxLayout(self.admin_box)
-        admin_layout.setContentsMargins(0, 0, 0, 0)
-        admin_layout.setSpacing(8)
-        heading = QLabel("Administrator")
+    def _build_health(self) -> None:
+        self.admin_box, body = self._scrolling_tab("System health")
+        self._health_grid = QGridLayout()
+        self._health_grid.setSpacing(12)
+        self.admin_tiles: dict[str, KpiTile] = {
+            key: KpiTile(label) for key, label in self.ADMIN_LABELS}
+        body.addLayout(self._health_grid)
+        heading = QLabel("Latest audit entries")
         heading.setObjectName("sectionTitle")
-        admin_layout.addWidget(heading)
-        admin_grid = QGridLayout()
-        admin_grid.setSpacing(10)
-        self.admin_tiles: dict[str, KpiTile] = {}
-        for position, (key, label) in enumerate(self.ADMIN_LABELS):
-            tile = KpiTile(label)
-            self.admin_tiles[key] = tile
-            admin_grid.addWidget(tile, 0, position)
-        admin_layout.addLayout(admin_grid)
-        recent = QLabel("Latest audit entries")
-        recent.setObjectName("tileLabel")
-        admin_layout.addWidget(recent)
-        self.events = QPlainTextEdit()
-        self.events.setReadOnly(True)
-        self.events.setMinimumHeight(150)
-        self.events.setMaximumHeight(190)
-        admin_layout.addWidget(self.events)
-        self.admin_box.hide()
-        self.body.addWidget(self.admin_box)
-        self.body.addStretch(1)
-
-        self.message_line = MessageLine()
-        outer.addWidget(self.message_line)
+        body.addWidget(heading)
+        self.events = RecordTable(EVENT_COLUMNS)
+        self.events.empty.describe("No audit entries yet")
+        self.events.setMinimumHeight(240)
+        body.addWidget(self.events, 1)
 
     # ------------------------------------------------------------
     # Layout that follows the width
@@ -227,42 +244,69 @@ class DashboardPage(QWidget):
             (self._tile_grid, list(self.tiles.values()), tile_columns),
             (self._chart_grid, list(self.charts.values()), chart_columns),
         ):
-            for widget in widgets:
-                grid.removeWidget(widget)
-            for position, widget in enumerate(widgets):
-                grid.addWidget(widget, position // columns, position % columns)
+            self._fill(grid, widgets, columns)
+
+    @staticmethod
+    def _fill(grid: QGridLayout, widgets: list, columns: int) -> None:
+        for widget in widgets:
+            grid.removeWidget(widget)
+        for position, widget in enumerate(widgets):
+            grid.addWidget(widget, position // columns, position % columns)
+        for column in range(max(columns, grid.columnCount())):
+            grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt's name)
         super().resizeEvent(event)
         width = event.size().width()
-        self._arrange(4 if width >= TILES_WIDE else 2, 2 if width >= CHARTS_WIDE else 1)
+        tile_columns = 4 if width >= TILES_WIDE else 2
+        self._arrange(tile_columns, 2 if width >= CHARTS_WIDE else 1)
+        if hasattr(self, "_health_grid"):
+            self._fill(self._health_grid, list(self.admin_tiles.values()), tile_columns)
 
     # ------------------------------------------------------------
     # Showing data
     # ------------------------------------------------------------
     def set_kpis(self, kpis: DashboardKpis) -> None:
-        for key, _label in self.KPI_LABELS:
-            value = getattr(kpis, key)
-            self.tiles[key].set_value(
-                f"{value:.2f}" if isinstance(value, float) else f"{value:,}")
+        total = kpis.total_residents
+        share = 0 if total == 0 else round(100 * kpis.senior_count / total)
+        self.tiles["total_residents"].set_value(
+            f"{total:,}", f"{kpis.male_count:,} male · {kpis.female_count:,} female")
+        self.tiles["total_households"].set_value(
+            f"{kpis.total_households:,}",
+            f"{kpis.average_household_size:.1f} residents per household")
+        self.tiles["senior_count"].set_value(
+            f"{kpis.senior_count:,}", f"{share}% of residents")
+        self.tiles["pending_registrations"].set_value(
+            f"{kpis.pending_registrations:,}",
+            "Waiting for review" if kpis.pending_registrations else "Nothing to review")
+        self.charts["pyramid"].summary.setText(
+            f"{kpis.minor_count:,} under 18 · {kpis.voting_age_count:,} aged 18 and over")
+        self.charts["civil"].summary.setText(f"{total:,} residents")
+        self.charts["months"].summary.setText(f"{kpis.new_this_month:,} added this month")
 
     def set_chart(self, key: str, png: bytes, headers: Sequence[str],
                   rows: Sequence[Sequence[object]]) -> None:
         self.charts[key].set_chart(png, headers, rows)
+        if key == "zones":
+            self.charts[key].summary.setText(_plural(len(rows), "zone"))
 
     def set_admin(self, admin: AdminPanel | None) -> None:
-        """Summary: Show the Administrator's panel, or hide it when admin is None."""
-        self.admin_box.setVisible(admin is not None)
+        """Summary: Offer the System health tab, or only the overview when admin is None."""
+        self.tabs.setTabVisible(HEALTH_TAB, admin is not None)
+        self.tabs.tabBar().setVisible(admin is not None)  # one tab needs no switch
         if admin is None:
+            self.tabs.setCurrentIndex(0)
             return
-        self.admin_tiles["active_users"].set_value(f"{admin.active_users:,}")
-        self.admin_tiles["failed_logins_24h"].set_value(f"{admin.failed_logins_24h:,}")
-        self.admin_tiles["direct_changes_24h"].set_value(f"{admin.direct_changes_24h:,}")
+        last = admin.last_backup
+        self.admin_tiles["active_users"].set_value(f"{admin.active_users:,}", "Can sign in now")
+        self.admin_tiles["failed_logins_24h"].set_value(
+            f"{admin.failed_logins_24h:,}", "In the last 24 hours")
+        self.admin_tiles["direct_changes_24h"].set_value(
+            f"{admin.direct_changes_24h:,}", "Made directly in the database, last 24 hours")
         self.admin_tiles["last_backup"].set_value(
-            "never" if admin.last_backup is None else f"{admin.last_backup:%Y-%m-%d}")
-        self.events.setPlainText("\n".join(
-            f"{event.created_at:%Y-%m-%d %H:%M}   {event.username}   {event.action}   "
-            f"{event.description}" for event in admin.recent_events))
+            "never" if last is None else f"{last:%Y-%m-%d}",
+            "Back up under Backup & restore" if last is None else f"at {last:%H:%M}")
+        self.events.set_rows(admin.recent_events)
 
     def set_updated(self, text: str) -> None:
         self.updated.setText(text)

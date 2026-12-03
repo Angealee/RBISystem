@@ -23,9 +23,12 @@ def test_dashboard_shows_the_figures_and_the_admin_panel(open_demo_app, demo_db)
     assert page.tiles["total_residents"].value.text() == f"{total:,}"
     assert page.tiles["total_households"].value.text() == "60"
     assert page.updated.text().startswith("Updated ")
-    assert not page.admin_box.isHidden()
+    assert page.tabs.isTabVisible(1) and page.tabs.currentIndex() == 0
+    page.tabs.setCurrentWidget(page.admin_box)
     assert page.admin_tiles["last_backup"].value.text() == "never"
-    assert "demo_admin" in page.events.toPlainText() or "CREATE" in page.events.toPlainText()
+    assert any(e.username == "demo_admin" or e.action == "CREATE" for e in page.events.records.rows)
+    assert "residents per household" in page.tiles["total_households"].detail.text()
+    assert "under 18" in page.charts["pyramid"].summary.text()
     for card in page.charts.values():
         assert card.picture.pixmap() is not None and not card.picture.pixmap().isNull()
     assert page.message_line.text() == ""
@@ -35,11 +38,11 @@ def test_charts_can_be_read_as_numbers(open_demo_app):
     app = open_demo_app()
     card = go(app, "dashboard").page.charts["pyramid"]
     assert card.stack.currentWidget() is card.picture
-    card.toggle.setChecked(True)
-    assert card.stack.currentWidget() is card.table and card.toggle.text() == "Show chart"
+    card.view.buttons[1].click()                       # Table
+    assert card.stack.currentWidget() is card.table and card.view.current() == 1
     assert card.table.rowCount() == 17 and card.table.columnCount() == 3
     assert card.table.horizontalHeaderItem(1).text() == "Male"
-    card.toggle.setChecked(False)
+    card.view.buttons[0].click()                       # Chart
     assert card.stack.currentWidget() is card.picture
 
 
@@ -72,16 +75,15 @@ def test_refresh_reloads_the_figures(open_demo_app, demo_db):
 def test_standard_user_dashboard_has_no_admin_panel(open_app):
     app = open_app("staff")
     page = go(app, "dashboard").page
-    assert page.admin_box.isHidden()
+    assert not page.tabs.isTabVisible(1) and page.tabs.tabBar().isHidden()
     assert page.tiles["total_residents"].value.text() != "—"
 
 
 # ------------------------------------------------------------
 # Reports
 # ------------------------------------------------------------
-def _choose(reports, title):
-    titles = [report.title for report in reports.page._reports]
-    reports.page.list.setCurrentRow(titles.index(title))
+def _card(reports, title):
+    return next(card for card in reports.page.cards.values() if card.report.title == title)
 
 
 def _save_to(reports, monkeypatch, path):
@@ -100,24 +102,22 @@ def test_administrator_saves_pdf_and_excel_reports(open_demo_app, demo_db, demo_
     app = open_demo_app()
     reports = go(app, "reports")
     page = reports.page
-    assert page.list.count() == 6
+    assert len(page.cards) == 6
 
-    _choose(reports, "Masterlist by household")
-    assert not page.pdf_button.isHidden() and page.pdf_button.isEnabled()
-    assert not page.excel_button.isHidden() and page.excel_button.isEnabled()
-    assert page.description.text()
+    masterlist = _card(reports, "Masterlist by household")
+    assert set(masterlist.buttons) == {"pdf", "excel"} and masterlist.description.text()
     asked = _save_to(reports, monkeypatch, tmp_path / "masterlist")
-    page.pdf_button.click()
+    masterlist.buttons["pdf"].click()
     assert asked[0][1] == "pdf" and asked[0][0].startswith("Masterlist_by_household_")
     assert (tmp_path / "masterlist.pdf").read_bytes().startswith(b"%PDF")
     assert "Saved" in page.message_line.text() and "audit trail" in page.message_line.text()
 
-    page.excel_button.click()
+    masterlist.buttons["excel"].click()
     assert load_workbook(tmp_path / "masterlist.xlsx")["Residents"].max_row > 100
 
-    _choose(reports, "Audit trail")                       # Excel only
-    assert page.pdf_button.isHidden() and not page.excel_button.isHidden()
-    _choose(reports, "Demographic summary")
+    assert set(_card(reports, "Audit trail").buttons) == {"excel"}
+    _save_to(reports, monkeypatch, None)
+    _card(reports, "Demographic summary").buttons["pdf"].click()
     assert page.message_line.text() == ""                 # an old message is cleared
     exported = run(demo_db, "SELECT action FROM audit_trails WHERE user_id = %s "
                             "AND action LIKE 'EXPORT_%%'", (demo_world.admin.user_id,))
@@ -128,37 +128,38 @@ def test_cancelling_the_save_dialog_does_nothing(open_demo_app, tmp_path, monkey
     app = open_demo_app()
     reports = go(app, "reports")
     _save_to(reports, monkeypatch, None)
-    reports.page.pdf_button.click()
+    _card(reports, "Masterlist by household").buttons["pdf"].click()
     assert reports.page.message_line.text() == "" and list(tmp_path.glob("*.pdf")) == []
 
 
-def test_individual_record_needs_a_chosen_resident(open_demo_app, tmp_path, monkeypatch):
+def test_individual_record_asks_whose_it_is(open_demo_app, tmp_path, monkeypatch):
     app = open_demo_app()
     reports = go(app, "reports")
-    page = reports.page
-    _choose(reports, "Individual resident record")
-    assert not page.resident_box.isHidden() and page.excel_button.isHidden()
-    _save_to(reports, monkeypatch, tmp_path / "person")
+    card = _card(reports, "Individual resident record")
+    assert set(card.buttons) == {"pdf"}
+    asked = _save_to(reports, monkeypatch, tmp_path / "person")
 
-    page.pdf_button.click()
-    assert "Search for a resident" in page.message_line.text() and list(tmp_path.glob("*.pdf")) == []
+    card.buttons["pdf"].click()
+    dialog = reports.dialog
+    assert 0 < dialog.results.count() <= 20 and not asked          # nothing saved yet
 
-    page.resident_search.setText("zzzzzzzz")
-    page.resident_search.returnPressed.emit()
-    assert "No resident matches" in page.message_line.text()
+    dialog.search.setText("zzzzzzzz")
+    dialog.search.returnPressed.emit()
+    assert "No resident matches" in dialog.status.text() and not dialog.submit_button.isEnabled()
 
-    page.resident_search.setText("a")
-    page.resident_search.returnPressed.emit()
-    assert 0 < page.resident_choice.count() <= 20
-    page.pdf_button.click()
-    assert (tmp_path / "person.pdf").read_bytes().startswith(b"%PDF")
+    dialog.search.setText("a")
+    dialog.search.returnPressed.emit()
+    assert 0 < dialog.results.count() <= 20 and dialog.submit_button.isEnabled()
+    dialog.submit_button.click()
+    assert reports.dialog is None and (tmp_path / "person.pdf").read_bytes().startswith(b"%PDF")
+    assert "Saved" in reports.page.message_line.text()
 
 
 def test_a_problem_is_shown_not_raised(open_demo_app, tmp_path, monkeypatch):
     app = open_demo_app()
     reports = go(app, "reports")
     _save_to(reports, monkeypatch, tmp_path / "missing" / "file")
-    reports.page.pdf_button.click()
+    _card(reports, "Masterlist by household").buttons["pdf"].click()
     assert "folder you chose does not exist" in reports.page.message_line.text()
 
 
@@ -166,11 +167,10 @@ def test_standard_user_sees_only_pdf_reports(open_app, tmp_path, monkeypatch):
     app = open_app("staff")
     reports = go(app, "reports")
     page = reports.page
-    assert [r.title for r in page._reports] == [
+    assert [card.report.title for card in page.cards.values()] == [
         "Masterlist by household", "Residents by zone", "Demographic summary",
         "Individual resident record"]
-    _choose(reports, "Residents by zone")
-    assert page.excel_button.isHidden() and not page.pdf_button.isHidden()
+    assert all(set(card.buttons) == {"pdf"} for card in page.cards.values())
     _save_to(reports, monkeypatch, tmp_path / "zones")
-    page.pdf_button.click()
+    _card(reports, "Residents by zone").buttons["pdf"].click()
     assert (tmp_path / "zones.pdf").exists()

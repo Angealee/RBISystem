@@ -1,15 +1,22 @@
 """User accounts and the role/permission matrix."""
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPalette
+from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
-    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QStyledItemDelegate,
+    QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from app.models.listings import PermissionMatrix
 from app.views.records_page import MessageLine, RecordsPage
+from app.views.theme import current_palette
+from app.views.widgets.info_button import InfoButton
 from app.views.widgets.record_table import Column
+
+HEADING_ROLE = Qt.ItemDataRole.UserRole + 1
+MATRIX_DETAILS = (
+    "Changes apply as soon as they are saved.\n\nPeople see new menu items the next time "
+    "they sign in.")
 
 ACCOUNT_STATUSES = (
     ("All statuses", None), ("Active", "Active"), ("Inactive", "Inactive"),
@@ -59,6 +66,15 @@ class AccountsPage(RecordsPage):
         self.empty_hint = ""
 
 
+class _ModuleHeadings(QStyledItemDelegate):
+    """Tints the rows that name a module, in the colours of the current theme."""
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        if index.data(HEADING_ROLE):
+            painter.fillRect(option.rect, QColor(current_palette().table_header))
+        super().paint(painter, option, index)
+
+
 class PermissionsTab(QWidget):
     """Check boxes: which role may do what."""
 
@@ -74,12 +90,14 @@ class PermissionsTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 12, 0, 0)
 
-        intro = QLabel(
-            "Tick what each role may do. Changes apply as soon as they are saved; people "
-            "see new menu items the next time they sign in.")
+        top = QHBoxLayout()
+        intro = QLabel("Tick what each role may do.")
         intro.setObjectName("muted")
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
+        top.addWidget(intro)
+        self.info = InfoButton(MATRIX_DETAILS, "permissions")
+        top.addWidget(self.info)
+        top.addStretch(1)
+        layout.addLayout(top)
 
         self.table = QTableWidget()
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -87,6 +105,7 @@ class PermissionsTab(QWidget):
         self.table.setShowGrid(False)
         self.table.verticalHeader().hide()
         self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.setItemDelegate(_ModuleHeadings(self.table))
         self.table.itemChanged.connect(self._item_changed)
         layout.addWidget(self.table, 1)
 
@@ -97,10 +116,11 @@ class PermissionsTab(QWidget):
         self.save_button.setObjectName("primary")
         self.save_button.clicked.connect(self.save_requested)
         self.discard_button = QPushButton("Discard changes")
+        self.discard_button.setObjectName("ghost")
         self.discard_button.clicked.connect(self.discard_requested)
-        buttons.addWidget(self.save_button)
-        buttons.addWidget(self.discard_button)
         buttons.addStretch()
+        buttons.addWidget(self.discard_button)
+        buttons.addWidget(self.save_button)
         layout.addLayout(buttons)
         self._update_buttons()
 
@@ -114,19 +134,20 @@ class PermissionsTab(QWidget):
         self.table.setColumnCount(1 + len(roles))
         self.table.setRowCount(len(permissions) + len(modules))
         self.table.setHorizontalHeaderLabels(["Permission"] + [r.role_name for r in roles])
+        self.table.horizontalHeaderItem(0).setTextAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in range(1, len(roles) + 1):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
 
-        accent = self.palette().color(QPalette.ColorRole.Highlight)
         row = 0
         for module in modules:
-            title = QTableWidgetItem(module.upper())
+            title = QTableWidgetItem(module[:1].upper() + module[1:])
             font = title.font()
             font.setBold(True)
             title.setFont(font)
-            title.setForeground(accent)
+            title.setData(HEADING_ROLE, True)
             title.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(row, 0, title)
             self.table.setSpan(row, 0, 1, 1 + len(roles))

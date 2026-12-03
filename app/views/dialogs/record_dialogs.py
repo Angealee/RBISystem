@@ -100,15 +100,21 @@ class FormerHeadDialog(FormDialog):
 HIDDEN_FIELDS = {"id", "request_id", "user_id"}
 
 
+def changed_fields(entry: AuditTrail) -> list[tuple[str, object, object]]:
+    """Summary: (field, value before, value after) of every field the entry changed."""
+    old, new = entry.old_values or {}, entry.new_values or {}
+    return [
+        (key.replace("_", " "), old.get(key), new.get(key))
+        for key in sorted((old.keys() | new.keys()) - HIDDEN_FIELDS)
+        if old.get(key) != new.get(key)
+    ]
+
+
 def describe_changes(entry: AuditTrail) -> str:
     """Summary: Readable old and new values of one audit entry."""
     old, new = entry.old_values or {}, entry.new_values or {}
     lines = [entry.description, f"Computer: {entry.workstation or 'unknown'}"]
-    for key in sorted((old.keys() | new.keys()) - HIDDEN_FIELDS):
-        before, after = old.get(key), new.get(key)
-        if before == after:
-            continue
-        label = key.replace("_", " ")
+    for label, before, after in changed_fields(entry):
         if not old:
             lines.append(f"{label}: {after}")
         elif not new:

@@ -127,8 +127,8 @@ def test_the_dashboard_uses_fewer_columns_in_a_narrow_page(gui):
     page.resize(700, 480)
     _settle(gui, page)
     assert page._columns == (2, 1)
-    assert max(page._tile_grid.getItemPosition(i)[1] for i in range(8)) == 1
-    assert page._tile_grid.count() == 8 and page._chart_grid.count() == 4     # nothing was lost
+    assert max(page._tile_grid.getItemPosition(i)[1] for i in range(4)) == 1
+    assert page._tile_grid.count() == 4 and page._chart_grid.count() == 4     # nothing was lost
     page.resize(1100, 700)
     _settle(gui, page)
     assert page._columns == (4, 2)

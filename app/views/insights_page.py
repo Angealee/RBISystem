@@ -10,7 +10,9 @@ from PySide6.QtWidgets import (
 
 from app.algorithms.benchmark import BenchmarkRow, DuplicateReport
 from app.views.records_page import MessageLine
+from app.views.widgets.info_button import InfoButton
 from app.views.widgets.record_table import Column, RecordTable
+from app.views.widgets.segmented import segmented_tabs
 
 HONEST_NOTE = (
     "In production the database's indexes do this work. These algorithms run on a copy of "
@@ -29,14 +31,15 @@ def format_time(microseconds: float) -> str:
 ROW_COLUMNS = (
     Column("Algorithm", lambda r: r.algorithm, stretch=True),
     Column("Complexity", lambda r: r.complexity),
-    Column("Comparisons", lambda r: "—" if r.comparisons is None else f"{r.comparisons:,}"),
-    Column("Time", lambda r: format_time(r.microseconds)),
+    Column("Comparisons", lambda r: "—" if r.comparisons is None else f"{r.comparisons:,}",
+           numeric=True),
+    Column("Time", lambda r: format_time(r.microseconds), numeric=True),
     Column("Result", lambda r: r.result, stretch=True),
 )
 PAIR_COLUMNS = (
     Column("Resident", lambda p: p.first, stretch=True),
     Column("Possibly the same as", lambda p: p.second, stretch=True),
-    Column("Letters apart", lambda p: p.distance),
+    Column("Letters apart", lambda p: p.distance, numeric=True),
     Column("Born", lambda p: p.born),
 )
 
@@ -58,16 +61,29 @@ def _intro(text: str) -> QLabel:
     return label
 
 
-class _Tab(QWidget):
-    """A tab: a line of controls, an explanation and a result area."""
+def _one_line(line: str, details: str, subject: str) -> tuple[QHBoxLayout, InfoButton]:
+    """A short sentence with the full explanation behind an "i" button."""
+    row = QHBoxLayout()
+    label = _intro(line)
+    label.setWordWrap(False)
+    row.addWidget(label)
+    info = InfoButton(details, subject)
+    row.addWidget(info)
+    row.addStretch(1)
+    return row, info
 
-    def __init__(self, explanation: str) -> None:
+
+class _Tab(QWidget):
+    """A tab: one line about it, a line of controls and a result area."""
+
+    def __init__(self, line: str, explanation: str) -> None:
         super().__init__()
         self.setObjectName("page")
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(0, 10, 0, 0)
+        self.layout_.setContentsMargins(0, 12, 0, 0)
         self.layout_.setSpacing(8)
-        self.layout_.addWidget(_intro(explanation))
+        intro, self.info = _one_line(line, explanation, line.rstrip(".").lower())
+        self.layout_.addLayout(intro)
         self.controls = QHBoxLayout()
         self.layout_.addLayout(self.controls)
 
@@ -79,8 +95,8 @@ class _Tab(QWidget):
 class _TableTab(_Tab):
     """A tab whose result is a table of algorithm rows."""
 
-    def __init__(self, explanation: str) -> None:
-        super().__init__(explanation)
+    def __init__(self, line: str, explanation: str) -> None:
+        super().__init__(line, explanation)
         self.table = RecordTable(ROW_COLUMNS)
         self.layout_.addWidget(self.table, 1)
 
@@ -107,15 +123,18 @@ class InsightsPage(QWidget):
         layout.setSpacing(6)
 
         top = QHBoxLayout()
-        self.summary = QLabel("Loading…")
-        top.addWidget(self.summary, 1)
+        self.summary = _intro("Loading…")
+        self.summary.setWordWrap(False)
+        top.addWidget(self.summary)
+        self.info = InfoButton(HONEST_NOTE, "these measurements")
+        top.addWidget(self.info)
+        top.addStretch(1)
         self.reload_button = QPushButton("Reload data")
         self.reload_button.clicked.connect(self.reload_requested)
         top.addWidget(self.reload_button)
         layout.addLayout(top)
-        layout.addWidget(_intro(HONEST_NOTE))
 
-        self.tabs = QTabWidget()
+        self.tabs = segmented_tabs(QTabWidget())
         layout.addWidget(self.tabs, 1)
         self._build_search()
         self._build_sorting()
@@ -131,6 +150,7 @@ class InsightsPage(QWidget):
     # ------------------------------------------------------------
     def _build_search(self) -> None:
         self.search_tab = _TableTab(
+            "Find a surname three ways.",
             "Find a surname three ways. Linear search looks at every resident. Binary search "
             "needs the list sorted first, then halves the range. A hash table jumps straight "
             "to the exact surname. Setup rows show the one-time cost of preparing each.")
@@ -146,6 +166,7 @@ class InsightsPage(QWidget):
 
     def _build_sorting(self) -> None:
         self.sort_tab = _TableTab(
+            "Sort one list three ways.",
             "Sort the same list with merge sort (stable), quick sort (three-way, not stable) "
             "and Python's built-in sorted(). Each result says whether it matches sorted().")
         self.sort_what = QComboBox()
@@ -160,6 +181,7 @@ class InsightsPage(QWidget):
 
     def _build_find(self) -> None:
         self.find_tab = _TableTab(
+            "Find one record by id or household number.",
             "Quick find: type a resident id (for example 42) or a household number "
             "(for example HH-0001). A hash table finds it in a few steps; a plain scan "
             "walks the list from the start.")
@@ -182,6 +204,7 @@ class InsightsPage(QWidget):
 
     def _build_coverage(self) -> None:
         self.coverage_tab = _Tab(
+            "See which zones connect through shared streets.",
             "A graph joins each zone to the streets its households live on, so two zones are "
             "connected through a street they share. Breadth-first search lists what can be "
             "reached after 0, 1, 2 ... steps from the chosen zone.")
@@ -200,6 +223,7 @@ class InsightsPage(QWidget):
 
     def _build_duplicates(self) -> None:
         self.duplicates_tab = _Tab(
+            "Look for the same person entered twice.",
             "Exact duplicates are found with a Set of identity keys (one pass). Similar names "
             "are found by grouping people born on the same date, then comparing names with "
             "Levenshtein distance (one or two letters apart).")
@@ -217,6 +241,7 @@ class InsightsPage(QWidget):
 
     def _build_queue(self) -> None:
         self.queue_tab = _Tab(
+            "A queue and two stacks in use.",
             "Two simple structures in use. The registration queue is first in, first out: "
             "the oldest request is at the front. Back and Forward in the header use two "
             "stacks: last in, first out.")

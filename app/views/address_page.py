@@ -12,12 +12,18 @@ from PySide6.QtWidgets import (
 from app.models.listings import LookupItem, LookupKind
 from app.views.records_page import MessageLine
 from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.info_button import InfoButton
 from app.views.widgets.record_table import Column, RecordTable
+from app.views.widgets.segmented import segmented_tabs
 
 COLUMNS = (
     Column("Name", lambda item: item.name, stretch=True),
-    Column("Households using it", lambda item: item.household_count),
+    Column("Households using it", lambda item: item.household_count, numeric=True),
 )
+EXPLORER_DETAILS = (
+    "Built in one pass from a single database join, drawn in depth-first order, and counted "
+    "level by level with a breadth-first walk.\n\nNames are ordered with merge sort and "
+    "household numbers with quick sort.")
 TAB_TITLES = {LookupKind.STREET: "Streets", LookupKind.ZONE: "Zones",
               LookupKind.SITIO: "Sitios"}
 
@@ -33,7 +39,7 @@ class LookupTab(QWidget):
         self._manageable = True
         self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 10, 0, 0)
+        layout.setContentsMargins(0, 12, 0, 0)
 
         row = QHBoxLayout()
         self.read_only_note = QLabel("Only an Administrator can change this list.")
@@ -104,14 +110,23 @@ class ExplorerTab(QWidget):
         super().__init__()
         self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 10, 0, 0)
+        layout.setContentsMargins(0, 12, 0, 0)
         top = QHBoxLayout()
         self.summary = QLabel("Open this tab to load the address tree.")
         self.summary.setObjectName("muted")
-        top.addWidget(self.summary, 1)
+        top.addWidget(self.summary)
+        # One pill per level of the tree, for example "Zones 4".
+        self._pill_row = QHBoxLayout()
+        self._pill_row.setSpacing(6)
+        top.addLayout(self._pill_row)
+        self.pills: list[QLabel] = []
+        self.info = InfoButton(EXPLORER_DETAILS, "the address tree")
+        top.addWidget(self.info)
+        top.addStretch(1)
         for text, action in (("Expand all", self._expand), ("Collapse all", self._collapse),
                              ("Reload", self.reload_requested.emit)):
             button = QPushButton(text)
+            button.setObjectName("ghost")
             button.clicked.connect(action)
             top.addWidget(button)
         layout.addLayout(top)
@@ -119,12 +134,6 @@ class ExplorerTab(QWidget):
         self.tree.setHeaderLabels(["Address"])
         self.tree.setUniformRowHeights(True)
         layout.addWidget(self.tree, 1)
-        note = QLabel("Built in one pass from a single database join, drawn in depth-first "
-                      "order, and counted level by level with a breadth-first walk. Names are "
-                      "ordered with merge sort and household numbers with quick sort.")
-        note.setObjectName("muted")
-        note.setWordWrap(True)
-        layout.addWidget(note)
 
     def set_result(self, result) -> None:
         """Summary: Draw the tree (parents before children) and the level counts."""
@@ -141,9 +150,22 @@ class ExplorerTab(QWidget):
             items[id(node)] = item
         self.tree.expandToDepth(1)
         self.tree.setUpdatesEnabled(True)
-        self.summary.setText("   ·   ".join(
-            f"{PLURALS[name]} {count:,}" for name, count in
-            zip(result.level_names, result.level_counts)))
+        self._show_counts(
+            [f"{PLURALS[name]} {count:,}" for name, count in
+             zip(result.level_names, result.level_counts)])
+
+    def _show_counts(self, texts: Sequence[str]) -> None:
+        for pill in self.pills:
+            self._pill_row.removeWidget(pill)
+            pill.hide()
+            pill.deleteLater()
+        self.pills = []
+        for text in texts:
+            pill = QLabel(text)
+            pill.setObjectName("badge")
+            self._pill_row.addWidget(pill)
+            self.pills.append(pill)
+        self.summary.setVisible(not texts)
 
     def _expand(self) -> None:
         self.tree.expandAll()
@@ -164,7 +186,7 @@ class AddressPage(QWidget):
         self.setObjectName("page")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 16, 22, 14)
-        self.tabs = QTabWidget()
+        self.tabs = segmented_tabs(QTabWidget())
         self.lists: dict[LookupKind, LookupTab] = {}
         for kind, title in TAB_TITLES.items():
             tab = LookupTab(kind)

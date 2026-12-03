@@ -89,10 +89,13 @@ def test_explorer_tab_shows_the_address_tree(open_demo_app):
     assert explorer.tree.topLevelItemCount() == 1
     root = explorer.tree.topLevelItem(0)
     assert root.childCount() >= 1
-    assert "Household" in explorer.summary.text() or "household" in explorer.summary.text()
+    counts = [pill.text() for pill in explorer.pills]          # one pill per level
+    assert any(text.startswith("Households ") for text in counts) and explorer.summary.isHidden()
+    address.page.explorer_requested.emit()                    # reloading keeps one set
+    assert [pill.text() for pill in explorer.pills] == counts
 
     explorer.tree.expandAll()
-    deepest = root
+    deepest = explorer.tree.topLevelItem(0)                   # the reload redrew the tree
     while deepest.childCount():
         deepest = deepest.child(0)
     assert "·" in deepest.text(0)   # a resident line: name · relationship

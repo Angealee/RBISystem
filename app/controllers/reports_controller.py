@@ -4,6 +4,8 @@ from datetime import date
 
 from app.controllers.page_controller import PageController
 from app.models.forms import ListQuery
+from app.models.reports import ReportInfo
+from app.views.dialogs.report_dialogs import ResidentPickerDialog
 
 RESIDENT_CHOICES = 20
 
@@ -23,49 +25,53 @@ class ReportsController(PageController):
 
     def __init__(self, page, services, session) -> None:
         super().__init__(page, services, session)
-        page.selection_changed.connect(self.selection_changed)
+        self._chosen: tuple[ReportInfo, str] | None = None  # while the picker is open
         page.export_requested.connect(self.export)
-        page.resident_search_requested.connect(self.search_residents)
 
     def activate(self) -> None:
         loaded = []
         if self.attempt(lambda: loaded.extend(self.services.reports.available())):
             self.page.set_reports(loaded)
 
-    def selection_changed(self) -> None:
-        report = self.page.selected()
+    def export(self, key: str, fmt: str) -> None:
+        """Summary: Save a report, first asking whose record when it is about one resident."""
+        card = self.page.cards.get(key)
+        if card is None:
+            return
         self.page.clear_message()
-        self.page.show_selected()
-        if report is None:
-            self.page.set_formats((), False)
-        else:
-            self.page.set_formats(report.formats, report.needs_resident)
+        if not card.report.needs_resident:
+            self._save(card.report, fmt, None, self.page)
+            return
+        self._chosen = (card.report, fmt)
+        dialog = ResidentPickerDialog(self.window())
+        dialog.search_requested.connect(self.search_residents)
+        self.open_dialog(dialog, self._submit_resident)
+        self.search_residents("")
 
     def search_residents(self, text: str) -> None:
+        """Summary: Fill the picker with the residents that match."""
+        dialog = self.dialog
         found = []
         if not self.attempt(lambda: found.extend(self.services.inhabitants.search(
-                ListQuery(search=text, page_size=RESIDENT_CHOICES)).items)):
+                ListQuery(search=text, page_size=RESIDENT_CHOICES)).items), dialog):
             return
-        self.page.set_residents(
+        dialog.set_residents(
             [(row.id, f"{row.full_name}  ·  household {row.household_number}") for row in found])
-        if not found:
-            self.page.show_error("No resident matches that search.")
 
-    def export(self, fmt: str) -> None:
+    def _submit_resident(self) -> None:
+        resident_id = self.dialog.resident_id()
+        if resident_id is not None:
+            self._save(*self._chosen, resident_id, self.dialog)
+
+    def _save(self, report: ReportInfo, fmt: str, resident_id: int | None, target) -> None:
         """Summary: Ask where to save, produce the report and say where it went."""
-        report = self.page.selected()
-        if report is None:
-            return
-        resident_id = self.page.chosen_resident_id() if report.needs_resident else None
-        if report.needs_resident and resident_id is None:
-            self.page.show_error("Search for a resident and choose one first.")
-            return
         path = self.page.ask_save_path(default_file_name(report.title), fmt)
         if not path:
             return
         results = []
         if self.attempt(lambda: results.append(
-                self.services.reports.export(report.key, fmt, path, resident_id))):
+                self.services.reports.export(report.key, fmt, path, resident_id)), target):
+            self.close_dialog()
             result = results[0]
             self.page.show_info(
                 f"Saved {result.path} ({result.rows:,} rows, {size_text(result.size_bytes)}). "

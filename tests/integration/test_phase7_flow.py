@@ -30,10 +30,15 @@ def test_audit_log_filters_and_details(open_demo_app):
     _choose(page.action_filter, "ARCHIVE")
     rows = page.table.records.rows
     assert rows and {r.action for r in rows} == {"ARCHIVE"}
+    assert page.details.isHidden()                       # nothing chosen: the list has the room
     page.table.selectRow(0)
-    text = page.details.toPlainText()
-    assert rows[0].description in text and "database trigger" in text
-    assert rows[0].db_account in text and "Computer:" in text
+    panel = page.details
+    assert not panel.isHidden() and panel.description.text() == rows[0].description
+    assert "database trigger" in panel.facts.text() and "Computer:" in panel.facts.text()
+    assert rows[0].db_account in panel.facts.text()
+    assert "archived at" in [field for field, _before, _after in panel.rows()]
+    panel.close_button.click()
+    assert panel.isHidden() and page.table.selected() is None
 
     page.clear_filters()
     assert page.action_filter.currentData() is None and len(page.table.records.rows) == 50
@@ -103,7 +108,7 @@ def test_backup_then_restore_on_screen(open_backup_app, backup_services, backup_
     page.change_folder.click()
     assert page.folder.text() == str(folder) and page.table.records.rows == ()
     assert load_settings().backup_folder == str(folder)
-    assert "no backups" in page.detail.text()
+    assert page.table.empty.title.text() == "No backups yet"
     assert not page.action_buttons["restore"].isEnabled()
 
     # Back up
