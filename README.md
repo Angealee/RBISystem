@@ -27,6 +27,8 @@ A Windows desktop application for keeping a barangay's inhabitant records: house
 
 ## Install
 
+> **Setting up a new PC for the first time?** Follow the step-by-step lesson in [docs/SETUP_NEW_PC.md](docs/SETUP_NEW_PC.md).
+
 > **Packaged program (no Python needed):** build it with `scripts\build_exe.py` (see **Build the .exe** below) and follow [docs/INSTALL.md](docs/INSTALL.md). The steps here are for running from source.
 
 1. **MariaDB.** Install XAMPP and start **MySQL** in the XAMPP Control Panel. Set a password for every `root` account (a default XAMPP root has none). Recommended in `C:\xampp\mysql\bin\my.ini`, under `[mysqld]`, then restart MySQL:
