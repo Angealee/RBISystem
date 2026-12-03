@@ -17,28 +17,28 @@ class FirstAdminView(CardDialog):
     def __init__(self) -> None:
         super().__init__(
             "Create the Administrator",
-            "No account exists yet. This first account manages the whole system, "
-            "so create it right after installing.",
-            card_width=660,
+            "This first account manages the whole system. Create it right after installing.",
+            card_width=600,
             theme_button=True,
         )
-        self.resize(760, 700)
+        self.set_size(1060, 720)
 
         self.first_name_input = self._line(100)
-        self.middle_name_input = self._line(100, "Optional")
+        self.middle_name_input = self._line(100)
         self.last_name_input = self._line(100)
         self._add_row(
             ("First name", self.first_name_input),
-            ("Middle name", self.middle_name_input),
+            ("Middle name (optional)", self.middle_name_input),
             ("Last name", self.last_name_input),
         )
 
-        self.username_input = self._line(50, "Letters, numbers, . and _")
+        self.username_input = self._line(50)
         self.username_input.setValidator(QRegularExpressionValidator(
             QRegularExpression("[A-Za-z0-9_.]*"), self.username_input
         ))
         self.email_input = self._line(255, "name@example.com")
-        self._add_row(("Username", self.username_input), ("E-mail", self.email_input))
+        self._add_row(("Username", self.username_input, "Letters, numbers, . and _"),
+                      ("E-mail", self.email_input))
 
         self.password_input = PasswordField()
         self.confirmation_input = PasswordField()
@@ -62,13 +62,15 @@ class FirstAdminView(CardDialog):
         line.setPlaceholderText(placeholder)
         return line
 
-    def _add_row(self, *fields: tuple[str, QWidget]) -> None:
+    def _add_row(self, *fields: tuple) -> None:
+        """Fields side by side, each (label, widget) or (label, widget, helper text)."""
         row = QHBoxLayout()
-        row.setSpacing(10)
-        for text, widget in fields:
+        row.setSpacing(12)
+        for text, widget, *help_text in fields:
             column = QVBoxLayout()
             column.setSpacing(4)
-            self.add_field(text, widget, column)
+            self.add_field(text, widget, column, *help_text)
+            column.addStretch()  # a column without helper text stays aligned at the top
             row.addLayout(column, 1)
         self.body.addLayout(row)
 

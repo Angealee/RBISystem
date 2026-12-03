@@ -3,7 +3,6 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLineEdit
 
-from app.core.config import APPLICATION_NAME
 from app.views.widgets.card_dialog import CardDialog
 from app.views.widgets.password_field import PasswordField
 
@@ -14,14 +13,14 @@ class LoginView(CardDialog):
     sign_in_requested = Signal(str, str)
 
     def __init__(self) -> None:
-        super().__init__(APPLICATION_NAME, "Sign in to continue.", theme_button=True)
-        self.resize(540, 520)
+        super().__init__("Sign in", "Use your username and password.",
+                         card_width=400, theme_button=True)
+        self.set_size(960, 600)
 
         self.username_input = QLineEdit()
         self.username_input.setMaxLength(50)
-        self.username_input.setPlaceholderText("Username")
         self.add_field("Username", self.username_input)
-        self.password_input = PasswordField("Password")
+        self.password_input = PasswordField()
         self.add_field("Password", self.password_input)
 
         self.sign_in_button = self.add_button("Sign in", primary=True)

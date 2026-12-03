@@ -10,8 +10,11 @@ Detailed:
 import pymysql
 
 from app.core.database import Database
-from app.core.exceptions import DatabaseUnavailableError, SetupNotAllowedError, ValidationError
+from app.core.exceptions import (
+    DatabaseUnavailableError, RbiError, SetupNotAllowedError, ValidationError,
+)
 from app.core.security import hash_password, password_policy_violations
+from app.repositories.barangay_repository import BarangayRepository
 from app.repositories.password_history_repository import PasswordHistoryRepository
 from app.repositories.role_repository import RoleRepository
 from app.repositories.user_repository import UserRepository
@@ -29,6 +32,7 @@ class AccountSetupService:
         self._users = UserRepository(database)
         self._roles = RoleRepository(database)
         self._history = PasswordHistoryRepository(database)
+        self._barangays = BarangayRepository(database)
 
     def check_database(self) -> None:
         """Summary: Prove that the tables exist and can be read.
@@ -43,6 +47,21 @@ class AccountSetupService:
                 "Connected, but the database is not set up correctly. "
                 "Run scripts\\setup_database.py."
             ) from error
+
+    def place(self) -> str:
+        """Summary: "Barangay, City" for the sign-in screens ("" when unknown).
+
+        Detailed:
+            Not a secret and needed before anyone signs in, so no permission is
+            asked. A failure only leaves the line empty.
+        """
+        try:
+            barangay = self._barangays.current()
+        except (pymysql.err.MySQLError, RbiError):
+            return ""
+        if barangay is None:
+            return ""
+        return ", ".join(part for part in (barangay.barangay, barangay.city) if part)
 
     def needs_first_administrator(self) -> bool:
         """Summary: Whether the database has no account at all."""

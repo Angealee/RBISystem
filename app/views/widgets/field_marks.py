@@ -24,6 +24,8 @@ def attach_note(label_text: str, widget: QWidget) -> QLabel:
     note.hide()
     widget.field_label = re.sub(r"\s*\(.*?\)\s*", "", label_text).strip()
     widget.field_note = note
+    if isinstance(widget, PasswordField):  # its input is not the label's direct buddy
+        widget.input.setAccessibleName(widget.field_label)
     return note
 
 

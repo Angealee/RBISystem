@@ -37,23 +37,25 @@ class UserDialog(FormDialog):
             "Edit user" if editing else "Add user", "Save" if editing else "Create account",
             parent, width=600)
         if not editing:
-            self.add_note("A temporary password is created and shown once. The person "
-                          "must choose their own password at the first sign-in.")
+            self.add_note("A temporary password is shown once. It must be changed at the "
+                          "first sign-in.")
 
-        self.username = _line("username", "Letters, numbers, . and _")
+        self.username = _line("username")
         self.username.setValidator(QRegularExpressionValidator(
             QRegularExpression("[A-Za-z0-9_.]*"), self.username))
         self.email = _line("email", "name@example.com")
         self.first_name = _line("first_name")
-        self.middle_name = _line("middle_name", "Optional")
+        self.middle_name = _line("middle_name")
         self.last_name = _line("last_name")
         self.role = QComboBox()
         self.role.addItem("Select a role…", None)
         for role in roles:
             self.role.addItem(role.role_name, role.role_id)
 
-        self.add_row(("Username", self.username), ("E-mail", self.email))
-        self.add_row(("First name", self.first_name), ("Middle name", self.middle_name),
+        self.add_row(("Username", self.username, "Letters, numbers, . and _"),
+                     ("E-mail", self.email))
+        self.add_row(("First name", self.first_name),
+                     ("Middle name (optional)", self.middle_name),
                      ("Last name", self.last_name))
         self.add_row(("Role", self.role))
 
@@ -66,8 +68,8 @@ class UserDialog(FormDialog):
             self.middle_name.setText(record.middle_name or "")
             self.last_name.setText(record.last_name)
             select_data(self.role, record.role_id)
-            self.password = PasswordField("Only needed to change the role")
-            self.add_row(("Your password", self.password))
+            self.password = PasswordField()
+            self.add_row(("Your password", self.password, "Needed only to change the role."))
 
     def form(self) -> AccountForm:
         """Summary: What was typed."""
@@ -91,8 +93,7 @@ class StatusDialog(FormDialog):
 
     def __init__(self, person: str, current: AccountStatus, parent: QWidget | None = None) -> None:
         super().__init__("Change account status", "Save", parent, width=480)
-        self.add_note(f"Account of {person}. The change applies immediately: the person's "
-                      "next action is refused.")
+        self.add_note(f"Account of {person}. The change applies immediately.")
         self.status = QComboBox()
         for status in AccountStatus:
             self.status.addItem(f"{status.value} — {STATUS_HELP[status]}", status.value)
@@ -117,9 +118,8 @@ class TemporaryPasswordDialog(FormDialog):
                  parent: QWidget | None = None) -> None:
         super().__init__(heading, None, parent, width=500)
         self.shown_password = password
-        self.add_note(f"Temporary password for {person}. It is shown only now and is not "
-                      "stored anywhere. Hand it over in person; the account must "
-                      "change it at the next sign-in.")
+        self.add_note(f"Temporary password for {person}. It is shown only now: hand it over "
+                      "in person.")
         self.password_box = QLineEdit(password)
         self.password_box.setReadOnly(True)
         font = QFont("Consolas", 14)

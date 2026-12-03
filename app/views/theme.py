@@ -83,6 +83,8 @@ class Palette:
     info_soft_text: str
     focus: str                 # keyboard focus ring
     table_header: str
+    panel: str                 # brand panel of the sign-in screens
+    panel_text: str            # text on that panel
 
 
 PALETTES = {
@@ -100,7 +102,7 @@ PALETTES = {
         warning="#b45309", warning_soft="#fef3e2", warning_soft_text="#92400e",
         success="#15803d", success_soft="#e7f6ec", success_soft_text="#166534",
         info="#1d4ed8", info_soft="#e8eefd", info_soft_text="#1e40af",
-        focus="#0e7c86", table_header="#f8fafb",
+        focus="#0e7c86", table_header="#f8fafb", panel="#0b6870", panel_text="#ffffff",
     ),
     "dark": Palette(
         background="#0b1215", surface="#121c20", surface_raised="#18252a",
@@ -116,7 +118,7 @@ PALETTES = {
         warning="#fbbf24", warning_soft="#3a2a0b", warning_soft_text="#fcd34d",
         success="#4ade80", success_soft="#0f2e1c", success_soft_text="#86efac",
         info="#60a5fa", info_soft="#10233f", info_soft_text="#93c5fd",
-        focus="#2bb3bd", table_header="#152126",
+        focus="#2bb3bd", table_header="#152126", panel="#0f3a41", panel_text="#e0f4f5",
     ),
 }
 
@@ -135,6 +137,19 @@ QLabel#error {{ color: {danger}; }}
 QLabel#info {{ color: {success}; }}
 QLabel#rulePassed {{ color: {success}; font-size: 12px; }}
 QLabel#rulePending {{ color: {muted}; font-size: 12px; }}
+
+QLabel#fieldLabel {{ font-size: 13px; font-weight: 500; }}
+
+/* ---- Sign-in screens ---- */
+QFrame#brandPanel {{ background: {panel}; border: none; }}
+QLabel#panelTitle {{ color: {panel_text}; font-size: 30px; font-weight: 700; }}
+QLabel#panelText {{ color: {panel_text}; font-size: 14px; }}
+QLabel#panelPlace {{ color: {panel_text}; font-size: 16px; font-weight: 600; }}
+QPushButton#infoButton {{
+    border-radius: 11px; min-width: 20px; max-width: 20px; min-height: 20px; max-height: 20px;
+    padding: 0; font-size: 13px; font-weight: 600; color: {muted};
+}}
+QPushButton#infoButton:focus {{ border: 2px solid {focus}; padding: 0; }}
 
 /* ---- Pills ---- */
 QLabel#badge {{
@@ -224,10 +239,10 @@ QPushButton#danger:focus {{ border: 2px solid {text}; padding: 6px 13px; }}
 QPushButton#danger:disabled {{ background: {border}; border-color: {border}; color: {muted}; }}
 QPushButton#ghost, QToolButton#ghost {{
     background: transparent; border: 1px solid transparent; color: {text};
-    font-size: 20px; padding: 3px 0 5px 0;
 }}
 QPushButton#ghost:hover, QToolButton#ghost:hover {{ background: {surface_hover}; }}
 QPushButton#ghost:focus, QToolButton#ghost:focus {{ border: 2px solid {focus}; padding: 6px 13px; }}
+QPushButton#ghost[arrow="true"] {{ font-size: 20px; padding: 3px 0 5px 0; }}
 QPushButton#link {{ background: transparent; border: 1px solid transparent; color: {accent}; }}
 QPushButton#link:hover {{ background: {accent_soft}; }}
 QPushButton#link:focus {{ border: 2px solid {focus}; padding: 6px 13px; }}

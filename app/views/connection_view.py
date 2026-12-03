@@ -16,11 +16,11 @@ class ConnectionView(CardDialog):
     def __init__(self, host: str, port: int, database: str) -> None:
         super().__init__(
             "Database connection",
-            "Make sure MySQL is started in the XAMPP Control Panel, then connect.",
+            "Start MySQL in the XAMPP Control Panel, then connect.",
             card_width=460,
             theme_button=True,
         )
-        self.resize(580, 640)
+        self.set_size(1000, 680)
 
         self.host_input = QLineEdit(host)
         self.add_field("Server", self.host_input)
@@ -30,8 +30,9 @@ class ConnectionView(CardDialog):
         self.database_input = QLineEdit(database)
         self.database_input.setMaxLength(64)
         self.add_field("Database", self.database_input)
-        self.password_input = PasswordField("Leave blank to use the saved password")
-        self.add_field("Password of the rbi_app account", self.password_input)
+        self.password_input = PasswordField()
+        self.add_field("Password of the rbi_app account (optional)", self.password_input,
+                       help_text="Leave blank to use the saved password.")
 
         self.quit_button = self.add_button("Quit")
         self.quit_button.clicked.connect(self.close_requested)

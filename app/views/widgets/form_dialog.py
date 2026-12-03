@@ -3,32 +3,46 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout,
-    QWidget,
+    QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 from app.views.theme import refresh_style
 from app.views.widgets.field_marks import attach_note, mark_problems
 
 
-def labelled(text: str, widget: QWidget) -> QVBoxLayout:
-    """Summary: A column holding a label above its input."""
+def labelled(text: str, widget: QWidget, help_text: str = "") -> QVBoxLayout:
+    """Summary: A column holding a label above its input, and any helper text below it."""
     column = QVBoxLayout()
     column.setSpacing(4)
     label = QLabel(text)
+    label.setObjectName("fieldLabel")
     label.setBuddy(widget)
     column.addWidget(label)
     column.addWidget(widget)
+    if help_text:
+        note = QLabel(help_text)
+        note.setObjectName("caption")
+        note.setWordWrap(True)
+        widget.setAccessibleDescription(help_text)
+        column.addWidget(note)
     column.addWidget(attach_note(text, widget))
     return column
 
 
-def field_row(*fields: tuple[str, QWidget]) -> QHBoxLayout:
-    """Summary: Labelled inputs side by side, each given the same width."""
+def field_row(*fields: tuple) -> QHBoxLayout:
+    """Summary: Labelled inputs side by side, each given the same width.
+
+    Args:
+        fields: (label, widget) or (label, widget, helper text) tuples.
+    """
     row = QHBoxLayout()
     row.setSpacing(12)
-    for text, widget in fields:
-        row.addLayout(labelled(text, widget), 1)
+    for text, widget, *help_text in fields:
+        column = labelled(text, widget, *help_text)
+        if len(fields) > 1:
+            column.addStretch()  # fields stay level when one has helper text
+        row.addLayout(column, 1)
     return row
 
 
@@ -105,6 +119,9 @@ class FormDialog(QDialog):
         self.button_row = buttons
         buttons.addStretch()
         self.cancel_button = QPushButton("Cancel" if submit_text else "Close")
+        if submit_text:
+            self.cancel_button.setObjectName("ghost")  # the quieter choice beside the main one
+        self.cancel_button.setToolTip("Esc")
         self.cancel_button.setAutoDefault(False)
         self.cancel_button.clicked.connect(self.reject)
         buttons.addWidget(self.cancel_button)
@@ -140,8 +157,8 @@ class FormDialog(QDialog):
         self.body.addWidget(label)
         return label
 
-    def add_row(self, *fields: tuple[str, QWidget]) -> None:
-        """Summary: Add labelled inputs side by side."""
+    def add_row(self, *fields: tuple) -> None:
+        """Summary: Add labelled inputs side by side (see field_row)."""
         self.body.addLayout(field_row(*fields))
 
     def show_error(self, text: str) -> None:
@@ -190,6 +207,21 @@ class FormDialog(QDialog):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.fit_height()
+        self._focus_first_field()
+
+    def _focus_first_field(self) -> None:
+        """Summary: Put the cursor in the first input, so typing can start at once."""
+        if self.submit_button is None:
+            return
+        widget = self.nextInFocusChain()
+        while widget is not self:
+            if (isinstance(widget, (QLineEdit, QComboBox, QCheckBox))
+                    and self._content.isAncestorOf(widget)
+                    and widget.isVisibleTo(self) and widget.isEnabled()
+                    and not (isinstance(widget, QLineEdit) and widget.isReadOnly())):
+                widget.setFocus(Qt.FocusReason.OtherFocusReason)
+                return
+            widget = widget.nextInFocusChain()
 
     def _submit(self) -> None:
         self.submitted.emit()

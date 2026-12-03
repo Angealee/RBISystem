@@ -21,6 +21,7 @@ TEXT_PAIRS = (
     ("info_soft_text", "info_soft"),
     ("sidebar_text", "sidebar"), ("sidebar_heading", "sidebar"),
     ("sidebar_text", "sidebar_hover"), ("sidebar_active_text", "sidebar_active"),
+    ("panel_text", "panel"),
 )
 NON_TEXT_PAIRS = (
     ("border_strong", "surface"), ("border_strong", "input_background"),

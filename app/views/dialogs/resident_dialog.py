@@ -65,12 +65,11 @@ class ResidentFields(QWidget):
 
         self.last_name = _line("last_name")
         self.first_name = _line("first_name")
-        self.middle_name = _line("middle_name", "Optional")
+        self.middle_name = _line("middle_name")
         self.extension = QComboBox()
         self.extension.setEditable(True)
         self.extension.addItems(NAME_EXTENSIONS)
         self.extension.lineEdit().setMaxLength(LIMITS["ext"])
-        self.extension.lineEdit().setPlaceholderText("Optional")
         self.birth_date = QLineEdit()
         self.birth_date.setPlaceholderText("YYYY-MM-DD")
         self.birth_date.setValidator(QRegularExpressionValidator(
@@ -80,19 +79,20 @@ class ResidentFields(QWidget):
         self.marital_status = choice_box(MaritalStatus)
         self.citizenship = _line("citizenship")
         self.citizenship.setText(DEFAULT_CITIZENSHIP)
-        self.occupation = _line("occupation", "Optional")
+        self.occupation = _line("occupation")
         self.relationship = choice_box(Relationship)
 
         layout.addLayout(field_row(
             ("Last name", self.last_name), ("First name", self.first_name)))
         layout.addLayout(field_row(
-            ("Middle name", self.middle_name), ("Name extension", self.extension)))
+            ("Middle name (optional)", self.middle_name),
+            ("Name extension (optional)", self.extension)))
         layout.addLayout(field_row(
             ("Date of birth", self.birth_date), ("Place of birth", self.birth_place)))
         layout.addLayout(field_row(
             ("Sex", self.sex), ("Civil status", self.marital_status)))
         layout.addLayout(field_row(
-            ("Citizenship", self.citizenship), ("Occupation", self.occupation)))
+            ("Citizenship", self.citizenship), ("Occupation (optional)", self.occupation)))
         self.relationship_row = QWidget()
         row = field_row(("Relationship to household head", self.relationship))
         row.setContentsMargins(0, 0, 0, 0)

@@ -21,7 +21,10 @@ class ChangePasswordView(CardDialog):
         super().__init__(
             "Change password", subtitle, card_width=520, theme_button=forced, parent=parent
         )
-        self.resize(600, 600)
+        if parent is None:
+            self.set_size(1040, 660)
+        else:
+            self.resize(600, 600)
         self._username = username
 
         self.current_input = PasswordField()

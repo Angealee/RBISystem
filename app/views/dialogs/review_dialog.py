@@ -85,8 +85,8 @@ class ReviewDialog(FormDialog):
         if can_decide:
             self.remarks = QLineEdit()
             self.remarks.setMaxLength(LIMITS["reason"])
-            self.remarks.setPlaceholderText("Required to reject, for example: wrong household")
-            self.add_row(("Remarks", self.remarks))
+            self.remarks.setPlaceholderText("For example: wrong household")
+            self.add_row(("Remarks", self.remarks, "Required to reject."))
             self.reject_button = self.add_action_button("Reject")
             self.reject_button.clicked.connect(self._reject)
 

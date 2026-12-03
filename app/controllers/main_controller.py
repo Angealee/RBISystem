@@ -42,6 +42,7 @@ class MainController(QObject):
         self.pages = pages or {}
         self.history = history if history is not None else NavigationHistory()
         self._moving = False
+        self.place = ""  # the barangay, set by the application controller
         self.lock_controller: LockController | None = None
         self.password_controller: ChangePasswordController | None = None
 
@@ -124,6 +125,7 @@ class MainController(QObject):
             log.warning("Screen lock could not be recorded: %s", error)
 
         view = LockView(self._sessions.require().full_name)
+        view.set_place(self.place)
         self.lock_controller = LockController(self._auth, view)
         self.lock_controller.unlocked.connect(self._unlock)
         self.lock_controller.sign_out_requested.connect(self.sign_out)

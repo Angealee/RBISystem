@@ -40,6 +40,7 @@ from app.views.first_admin_view import FirstAdminView
 from app.views.login_view import LoginView
 from app.views.main_window import MainWindow
 from app.views.theme import ThemeManager
+from app.views.widgets.card_dialog import CardDialog
 from app.views.widgets.idle_monitor import IdleMonitor
 
 log = get_logger(__name__)
@@ -219,6 +220,7 @@ class AppController(QObject):
             self.settings.backup_folder, self._remember_backup_folder,
             self.settings.columns, self._remember_columns)
         controller = MainController(self.auth, self.sessions, window, monitor, pages, history)
+        controller.place = self.setup.place()  # named on the lock screen
         controller.signed_out.connect(self._returned_from_main)
         controller.quit_requested.connect(self.quit)
         self._show(window, controller)
@@ -257,6 +259,8 @@ class AppController(QObject):
         """Summary: Replace the current screen with another one."""
         previous = self.window
         self.window, self.controller = window, controller
+        if isinstance(window, CardDialog) and self.setup is not None:
+            window.set_place(self.setup.place())
         window.theme_toggle_requested.connect(self.toggle_theme)
         window.set_theme_name(self.theme.theme)
         window.show()

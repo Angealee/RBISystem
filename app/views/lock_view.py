@@ -16,10 +16,11 @@ class LockView(CardDialog):
         super().__init__(
             "Screen locked",
             f"Signed in as {full_name}. Enter your password to continue.",
+            card_width=400,
         )
-        self.resize(540, 420)
+        self.set_size(960, 560)
 
-        self.password_input = PasswordField("Password")
+        self.password_input = PasswordField()
         self.add_field("Password", self.password_input)
 
         self.sign_out_button = self.add_button("Sign out")

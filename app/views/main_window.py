@@ -120,6 +120,7 @@ class MainWindow(QMainWindow):
         self.forward_button.clicked.connect(self.forward_requested)
         for button in (self.back_button, self.forward_button):
             button.setObjectName("ghost")
+            button.setProperty("arrow", True)
             button.setFixedWidth(36)
             button.setEnabled(False)
             layout.addWidget(button)

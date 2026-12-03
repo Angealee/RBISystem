@@ -42,8 +42,8 @@ class PasswordConfirmDialog(FormDialog):
                  action: str = "Delete permanently", danger: bool = False) -> None:
         super().__init__(title, action, parent, width=480, danger=danger)
         self.add_note(warning)
-        self.password = PasswordField("Your password")
-        self.add_row(("Enter your password to confirm", self.password))
+        self.password = PasswordField()
+        self.add_row(("Your password", self.password))
 
 
 class NameDialog(FormDialog):
