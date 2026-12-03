@@ -3,17 +3,21 @@
 from collections.abc import Sequence
 from typing import Any
 
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
-)
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from app.models.forms import ListQuery
 from app.models.inhabitant import Sex
 from app.models.listings import Page
 from app.utils.validators import SEARCH_LENGTH
 from app.views.theme import refresh_style
+from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.filter_bar import FilterBar
 from app.views.widgets.record_table import Column, Pager, RecordTable
+
+# Actions that remove or overwrite something: last in the menu, red.
+DANGER_ACTIONS = ("archive", "purge")
 
 SEARCH_DELAY_MS = 300
 # (text, value): a bool means "archived or not"; a string or None is a status filter.
@@ -58,15 +62,19 @@ class MessageLine(QLabel):
 
 
 class RecordsPage(QWidget):
-    """Search and filters, action buttons, a table and paging.
+    """Search and filters, the main action and a "More" menu, a table and paging.
 
     Detailed:
         The page only reports what the user wants (query_changed,
         action_requested); a controller fetches data and runs actions.
+        Keys: Enter opens the row, Delete archives it (after asking), Ctrl+N
+        adds, Ctrl+F searches, F5 reloads.
     """
 
     query_changed = Signal()
     action_requested = Signal(str)
+    columns_changed = Signal(str, object)  # list_key, visible column names
+    list_key = ""                          # set by pages whose columns are remembered
 
     def __init__(
         self,
@@ -84,7 +92,8 @@ class RecordsPage(QWidget):
 
         Args:
             columns: Table columns.
-            actions: (key, button text) pairs; the first is the primary button.
+            actions: (key, text) pairs; the first is the primary button, the
+                others go into the "More" menu.
             search_hint: Placeholder of the search box.
             default_sort: Sort key used at first.
             sex_filter: Whether to offer the sex filter.
@@ -103,47 +112,46 @@ class RecordsPage(QWidget):
         layout.setContentsMargins(margins, 16, margins, 14)
         layout.setSpacing(10)
 
-        filters = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(search_hint)
+        self.search_input.setAccessibleName("Search")
+        self.search_input.setToolTip(f"{search_hint} (Ctrl+F)")
         self.search_input.setMaxLength(SEARCH_LENGTH)
         self.search_input.setClearButtonEnabled(True)
-        filters.addWidget(self.search_input, 1)
+        filters: list[tuple[str, QComboBox]] = []
         self.group_filter = QComboBox()
-        self.group_filter.setMinimumWidth(170)
         self.group_filter.addItem(group_label or "", None)
-        self.group_filter.setVisible(group_label is not None)
-        filters.addWidget(self.group_filter)
+        if group_label is None:
+            self.group_filter.setVisible(False)
+        else:
+            # "All zones" -> "Zone"
+            name = group_label.removeprefix("All ").removesuffix("s").capitalize()
+            filters.append((name, self.group_filter))
         self.sex_filter: QComboBox | None = None
         if sex_filter:
             self.sex_filter = QComboBox()
             self.sex_filter.addItem("All sexes", None)
             for value in Sex:
                 self.sex_filter.addItem(value.value, value.value)
-            filters.addWidget(self.sex_filter)
+            filters.append(("Sex", self.sex_filter))
         self.status_filter = QComboBox()
         for text, value in statuses:
             self.status_filter.addItem(text, value)
-        filters.addWidget(self.status_filter)
-        layout.addLayout(filters)
+        filters.append(("Show", self.status_filter))
 
-        buttons = QHBoxLayout()
-        self.action_buttons: dict[str, QPushButton] = {}
-        group = QButtonGroup(self)
-        group.setExclusive(False)
-        group.buttonClicked.connect(self._button_clicked)
-        for position, (key, text) in enumerate(actions):
-            button = QPushButton(text)
-            button.setProperty("action", key)
-            if position == 0:
-                button.setObjectName("primary")
-            group.addButton(button)
-            buttons.addWidget(button)
-            self.action_buttons[key] = button
-        buttons.addStretch()
-        layout.addLayout(buttons)
+        self.action_bar = ActionBar(actions, DANGER_ACTIONS)
+        self.action_bar.triggered.connect(self.action_requested)
+        self.action_buttons = self.action_bar.handles
+        self.filter_bar = FilterBar(self.search_input, filters, self.action_bar)
+        self.filter_bar.clear_requested.connect(self.clear_filters)
+        layout.addWidget(self.filter_bar)
 
         self.table = RecordTable(columns, default_sort)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._row_menu)
+        self.table.delete_requested.connect(self._delete_pressed)
+        self.table.columns_changed.connect(self._columns_chosen)
+        self.action_bar.add_submenu(self.table.column_menu)
         layout.addWidget(self.table, 1)
 
         bottom = QHBoxLayout()
@@ -165,6 +173,47 @@ class RecordsPage(QWidget):
                 box.currentIndexChanged.connect(self._filters_changed)
         self.table.sort_requested.connect(self._sort_changed)
         self.pager.page_requested.connect(self._page_changed)
+        for keys, slot in (("Ctrl+N", self._add_pressed), ("Ctrl+F", self._find_pressed),
+                           ("F5", self._reload_pressed)):
+            QShortcut(QKeySequence(keys), self).activated.connect(slot)
+
+    # ------------------------------------------------------------
+    # Keyboard, mouse menu and columns
+    # ------------------------------------------------------------
+    def _add_pressed(self) -> None:
+        add = self.action_buttons.get("add")
+        if add is not None and not add.isHidden() and add.isEnabled():
+            add.click()
+
+    def _find_pressed(self) -> None:
+        self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search_input.selectAll()
+
+    def _reload_pressed(self) -> None:
+        self.query_changed.emit()
+
+    def _delete_pressed(self) -> None:
+        """Delete archives the selected row; the archive window asks first."""
+        archive = self.action_buttons.get("archive")
+        if archive is not None:
+            archive.click()
+
+    def _row_menu(self, position: QPoint) -> None:
+        """Right click (or the Menu key): select that row and offer its actions."""
+        index = self.table.indexAt(position)
+        if index.isValid():
+            self.table.selectRow(index.row())
+        if self.selected() is not None:
+            self.action_bar.popup_at(self.table.viewport().mapToGlobal(position))
+
+    def _columns_chosen(self, names: object) -> None:
+        if self.list_key:
+            self.columns_changed.emit(self.list_key, names)
+
+    def restore_columns(self, saved: dict) -> None:
+        """Summary: Show the columns the user chose earlier, if any."""
+        if self.list_key in saved:
+            self.table.set_visible_columns(saved[self.list_key])
 
     # ------------------------------------------------------------
     # What the user asked for
@@ -203,9 +252,6 @@ class RecordsPage(QWidget):
         self._page = page
         self.query_changed.emit()
 
-    def _button_clicked(self, button: QPushButton) -> None:
-        self.action_requested.emit(button.property("action"))
-
     # ------------------------------------------------------------
     # What the controller shows
     # ------------------------------------------------------------
@@ -224,6 +270,7 @@ class RecordsPage(QWidget):
             self.group_filter.addItem(name, option_id)
         self.group_filter.setCurrentIndex(max(self.group_filter.findData(chosen), 0))
         self.group_filter.blockSignals(False)
+        self.filter_bar.refresh()
 
     def set_result(self, result: Page) -> None:
         """Summary: Show one page of records."""
@@ -248,28 +295,21 @@ class RecordsPage(QWidget):
         add = self.action_buttons.get("add")
         offered = add is not None and not add.isHidden()
         self.table.empty.describe(
-            self.empty_title, self.empty_hint, add.text() if offered else "",
+            self.empty_title, self.empty_hint,
+            self.action_bar.labels["add"] if offered else "",
             add.click if offered else None)
 
     def clear_filters(self) -> None:
         """Summary: Show everything again."""
-        boxes = [self.search_input, self.group_filter, self.sex_filter]
-        for box in boxes:
-            if box is None:
-                continue
-            box.blockSignals(True)
-            if box is self.search_input:
-                box.clear()
-            else:
-                box.setCurrentIndex(0)
-            box.blockSignals(False)
+        self.search_input.blockSignals(True)
+        self.search_input.clear()
+        self.search_input.blockSignals(False)
+        self.filter_bar.reset_quietly()
         self._filters_changed()
 
     def set_action(self, key: str, visible: bool, enabled: bool = True) -> None:
-        """Summary: Show or hide, enable or disable an action button."""
-        button = self.action_buttons[key]
-        button.setVisible(visible)
-        button.setEnabled(enabled)
+        """Summary: Show or hide, enable or disable an action."""
+        self.action_bar.set_action(key, visible, enabled)
 
     def show_error(self, text: str) -> None:
         self.message_line.show_message(text, "error")

@@ -233,14 +233,29 @@ QPushButton#link:hover {{ background: {accent_soft}; }}
 QPushButton#link:focus {{ border: 2px solid {focus}; padding: 6px 13px; }}
 QPushButton#small {{ padding: 3px 10px; min-height: 16px; font-size: 12px; }}
 QPushButton#small:focus {{ padding: 2px 9px; }}
-QToolButton::menu-indicator {{ image: none; width: 0; }}
+QToolButton::menu-indicator, QPushButton::menu-indicator {{ image: none; width: 0; }}
+QPushButton#chip {{
+    background: {accent_soft}; color: {accent_soft_text}; border: 1px solid transparent;
+    border-radius: 12px; padding: 2px 10px; min-height: 18px; font-size: 12px; font-weight: 600;
+}}
+QPushButton#chip:hover {{ border: 1px solid {accent}; }}
+QPushButton#chip:focus {{ border: 2px solid {focus}; padding: 1px 9px; }}
 
 /* ---- Menus and tooltips ---- */
+QPushButton#menuDanger {{
+    background: transparent; color: {danger}; border: 1px solid transparent; border-radius: 6px;
+    text-align: left; padding: 7px 15px; min-height: 18px; font-weight: 500;
+}}
+QPushButton#menuDanger:hover {{ background: {danger_soft}; color: {danger_soft_text}; }}
+QPushButton#menuDanger:focus {{ border: 1px solid {focus}; padding: 7px 15px; }}
+QPushButton#menuDanger:disabled {{ color: {muted}; background: transparent; }}
+QFrame#popover {{ background: {surface_raised}; border: 1px solid {border_strong}; }}
 QMenu {{
     background: {surface_raised}; color: {text}; border: 1px solid {border};
     border-radius: 8px; padding: 4px;
 }}
-QMenu::item {{ padding: 8px 16px; border-radius: 6px; }}
+QMenu::item {{ padding: 8px 32px 8px 16px; border-radius: 6px; }}
+QMenu::right-arrow {{ width: 8px; height: 8px; right: 8px; }}
 QMenu::item:selected {{ background: {surface_hover}; }}
 QMenu::item:disabled {{ color: {muted}; }}
 QMenu::separator {{ height: 1px; background: {border}; margin: 4px 8px; }}

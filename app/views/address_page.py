@@ -2,14 +2,16 @@
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QButtonGroup, QHBoxLayout, QLabel, QPushButton, QTabWidget, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPushButton, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
 from app.models.listings import LookupItem, LookupKind
 from app.views.records_page import MessageLine
+from app.views.widgets.action_bar import ActionBar
 from app.views.widgets.record_table import Column, RecordTable
 
 COLUMNS = (
@@ -28,48 +30,65 @@ class LookupTab(QWidget):
     def __init__(self, kind: LookupKind) -> None:
         super().__init__()
         self.kind = kind
+        self._manageable = True
         self.setObjectName("page")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 10, 0, 0)
 
         row = QHBoxLayout()
-        self.buttons: dict[str, QPushButton] = {}
-        group = QButtonGroup(self)
-        group.setExclusive(False)
-        group.buttonClicked.connect(self._clicked)
-        for key, text in (("add", f"Add {kind.lower()}"), ("rename", "Rename"),
-                          ("delete", "Delete")):
-            button = QPushButton(text)
-            button.setProperty("action", key)
-            if key == "add":
-                button.setObjectName("primary")
-            group.addButton(button)
-            row.addWidget(button)
-            self.buttons[key] = button
         self.read_only_note = QLabel("Only an Administrator can change this list.")
         self.read_only_note.setObjectName("muted")
         row.addWidget(self.read_only_note)
         row.addStretch()
+        self.action_bar = ActionBar(
+            (("add", f"Add {kind.lower()}"), ("rename", "Rename"), ("delete", "Delete")),
+            danger=("delete",))
+        self.action_bar.triggered.connect(self._chosen)
+        self.buttons = self.action_bar.handles
+        row.addWidget(self.action_bar)
         layout.addLayout(row)
 
         self.table = RecordTable(COLUMNS)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._row_menu)
+        self.table.open_requested.connect(self._open_pressed)
+        self.table.delete_requested.connect(self._delete_pressed)
         layout.addWidget(self.table, 1)
+        QShortcut(QKeySequence("Ctrl+N"), self).activated.connect(self._add_pressed)
 
     def set_manageable(self, manageable: bool) -> None:
-        """Summary: Offer the change buttons, or explain why they are missing."""
-        for button in self.buttons.values():
-            button.setVisible(manageable)
+        """Summary: Offer the change actions, or explain why they are missing."""
+        self._manageable = manageable
         self.read_only_note.setVisible(not manageable)
         self.update_buttons()
 
     def update_buttons(self) -> None:
         """Summary: Rename and Delete need a selected row."""
         selected = self.table.selected() is not None
-        self.buttons["rename"].setEnabled(selected)
-        self.buttons["delete"].setEnabled(selected)
+        self.action_bar.set_action("add", self._manageable)
+        self.action_bar.set_action("rename", self._manageable, selected)
+        self.action_bar.set_action("delete", self._manageable, selected)
 
-    def _clicked(self, button: QPushButton) -> None:
-        self.action_requested.emit(button.property("action"), self.kind)
+    def _chosen(self, action: str) -> None:
+        self.action_requested.emit(action, self.kind)
+
+    # Keys and the row's right-click menu
+    def _add_pressed(self) -> None:
+        if not self.buttons["add"].isHidden():
+            self.buttons["add"].click()
+
+    def _open_pressed(self) -> None:
+        self.buttons["rename"].click()
+
+    def _delete_pressed(self) -> None:
+        self.buttons["delete"].click()  # the delete window asks first
+
+    def _row_menu(self, position: QPoint) -> None:
+        index = self.table.indexAt(position)
+        if index.isValid():
+            self.table.selectRow(index.row())
+        if self.table.selected() is not None:
+            self.action_bar.popup_at(self.table.viewport().mapToGlobal(position))
 
 
 PLURALS = {"Barangay": "Barangay", "Zone": "Zones", "Sitio": "Sitios", "Street": "Streets",

@@ -10,7 +10,7 @@ Detailed:
 
 import configparser
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 APPLICATION_NAME = "Barangay Inhabitant Record Management System"
@@ -21,6 +21,7 @@ BACKUP_DATABASE_ACCOUNT = "rbi_backup"
 THEMES = ("light", "dark")
 MINIMUM_IDLE_MINUTES = 1
 MAXIMUM_IDLE_MINUTES = 120
+COLUMN_SEPARATOR = "|"
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,8 @@ class AppSettings:
     idle_lock_minutes: int = 15
     sidebar_collapsed: bool = False
     backup_folder: str = ""   # empty: Documents\\RBI System Backups
+    # list name -> the column headings the user chose to show (absent: the defaults)
+    columns: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def config_directory() -> Path:
@@ -87,6 +90,9 @@ def load_settings(path: Path | None = None) -> AppSettings:
         ),
         backup_folder=text("backup", "folder", defaults.backup_folder),
         sidebar_collapsed=text("appearance", "sidebar", "expanded") == "collapsed",
+        columns={name: tuple(part for part in value.split(COLUMN_SEPARATOR) if part)
+                 for name, value in (parser.items("columns")
+                                     if parser.has_section("columns") else ())},
     )
 
 
@@ -106,5 +112,7 @@ def save_settings(settings: AppSettings, path: Path | None = None) -> None:
     }
     parser["security"] = {"idle_lock_minutes": str(settings.idle_lock_minutes)}
     parser["backup"] = {"folder": settings.backup_folder}
+    parser["columns"] = {name: COLUMN_SEPARATOR.join(shown)
+                         for name, shown in settings.columns.items()}
     with path.open("w", encoding="utf-8") as file:
         parser.write(file)

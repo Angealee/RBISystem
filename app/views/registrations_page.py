@@ -19,13 +19,13 @@ COLUMNS = (
     Column("Name", lambda r: r.full_name, "name", stretch=True),
     Column("Household", lambda r: r.household_number, "household"),
     Column("Relationship", lambda r: r.relationship_to_head),
-    Column("Submitted by", lambda r: r.submitted_by_name),
+    Column("Submitted by", lambda r: r.submitted_by_name, default_visible=False),
     Column("Status", lambda r: r.status, "status"),
     Column("Decision", decision_text, stretch=True),
 )
 ACTIONS = (
+    ("oldest", "Review next"),  # the primary button: the one that has waited longest
     ("review", "Review"),
-    ("oldest", "Review oldest"),
     ("details", "Details"),
 )
 STATUSES = (
@@ -40,6 +40,8 @@ PENDING_POSITION, ALL_POSITION = 0, 3
 class RegistrationsPage(RecordsPage):
     """Resident registrations waiting for, or past, a decision."""
 
+    list_key = "registrations"
+
     def __init__(self) -> None:
         super().__init__(
             COLUMNS, ACTIONS, "Search by name or household number", "submitted",
@@ -49,7 +51,7 @@ class RegistrationsPage(RecordsPage):
         self.queue_label = QLabel()
         self.queue_label.setObjectName("muted")
         self.queue_label.hide()
-        self.layout().insertWidget(2, self.queue_label)  # between the buttons and the table
+        self.layout().insertWidget(1, self.queue_label)  # between the search row and the table
 
     def show_queue_summary(self, text: str) -> None:
         """Summary: Say how many requests wait and which is next (first in, first out)."""
@@ -61,3 +63,4 @@ class RegistrationsPage(RecordsPage):
         self.status_filter.blockSignals(True)
         self.status_filter.setCurrentIndex(position)
         self.status_filter.blockSignals(False)
+        self.filter_bar.refresh()

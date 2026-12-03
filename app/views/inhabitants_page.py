@@ -5,12 +5,12 @@ from app.views.widgets.record_table import Column
 
 COLUMNS = (
     Column("Name", lambda r: r.full_name, "name", stretch=True),
-    Column("Age", lambda r: r.age, "age"),
-    Column("Sex", lambda r: r.sex, "sex"),
-    Column("Relationship", lambda r: r.relationship_to_head, "relationship"),
-    Column("Civil status", lambda r: r.marital_status),
     Column("Household", lambda r: r.household_number, "household"),
-    Column("Address", lambda r: r.address, stretch=True),
+    Column("Age", lambda r: r.age, "age"),
+    Column("Relationship", lambda r: r.relationship_to_head, "relationship"),
+    Column("Sex", lambda r: r.sex, "sex", default_visible=False),
+    Column("Civil status", lambda r: r.marital_status, default_visible=False),
+    Column("Address", lambda r: r.address, stretch=True, default_visible=False),
 )
 ACTIONS = (
     ("add", "Add resident"),
@@ -25,6 +25,8 @@ ACTIONS = (
 
 class InhabitantsPage(RecordsPage):
     """Residents with search, filters and record actions."""
+
+    list_key = "residents"
 
     def __init__(self) -> None:
         super().__init__(

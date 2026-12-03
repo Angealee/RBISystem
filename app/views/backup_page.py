@@ -2,13 +2,14 @@
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
 from app.models.backup import BackupInfo
 from app.views.records_page import MessageLine
+from app.views.widgets.action_bar import ActionBar
 from app.views.widgets.record_table import Column, RecordTable
 
 CHECKSUM_TEXT = {
@@ -38,8 +39,8 @@ COLUMNS = (
 )
 ACTIONS = (
     ("backup", "Back up now"),
-    ("restore", "Restore selected…"),
-    ("verify", "Check selected"),
+    ("verify", "Check backup"),
+    ("restore", "Restore backup…"),  # replaces today's data: last, red
 )
 
 
@@ -54,6 +55,14 @@ class BackupPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 14, 22, 12)
         layout.setSpacing(8)
+
+        self.action_bar = ActionBar(ACTIONS, danger=("restore",))
+        self.action_bar.triggered.connect(self.action_requested)
+        self.action_buttons = self.action_bar.handles
+        top = QHBoxLayout()
+        top.addStretch(1)
+        top.addWidget(self.action_bar)
+        layout.addLayout(top)
 
         note = QLabel(
             "A backup holds the residents' data: streets, zones, sitios, households, residents "
@@ -73,20 +82,10 @@ class BackupPage(QWidget):
         folder_row.addWidget(self.change_folder)
         layout.addLayout(folder_row)
 
-        buttons = QHBoxLayout()
-        self.action_buttons: dict[str, QPushButton] = {}
-        for position, (key, text) in enumerate(ACTIONS):
-            button = QPushButton(text)
-            if position == 0:
-                button.setObjectName("primary")
-            button.clicked.connect(self._action_clicked)
-            button.setProperty("action", key)
-            buttons.addWidget(button)
-            self.action_buttons[key] = button
-        buttons.addStretch(1)
-        layout.addLayout(buttons)
-
         self.table = RecordTable(COLUMNS)
+        self.table.empty.describe("No backups yet", "Back up now to make the first one.")
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._row_menu)
         layout.addWidget(self.table, 1)
         self.detail = QLabel("")
         self.detail.setObjectName("muted")
@@ -110,8 +109,12 @@ class BackupPage(QWidget):
     # ------------------------------------------------------------
     # Requests
     # ------------------------------------------------------------
-    def _action_clicked(self) -> None:
-        self.action_requested.emit(self.sender().property("action"))
+    def _row_menu(self, position: QPoint) -> None:
+        index = self.table.indexAt(position)
+        if index.isValid():
+            self.table.selectRow(index.row())
+        if self.selected() is not None:
+            self.action_bar.popup_at(self.table.viewport().mapToGlobal(position))
 
     def _folder_clicked(self) -> None:
         self.action_requested.emit("folder")
@@ -135,9 +138,7 @@ class BackupPage(QWidget):
         return self.table.selected()
 
     def set_action(self, key: str, visible: bool, enabled: bool = True) -> None:
-        button = self.action_buttons[key]
-        button.setVisible(visible)
-        button.setEnabled(enabled)
+        self.action_bar.set_action(key, visible, enabled)
 
     def _selection_moved(self) -> None:
         backup = self.selected()
@@ -149,8 +150,8 @@ class BackupPage(QWidget):
 
     def set_busy(self, busy: bool) -> None:
         """Summary: Disable the buttons while a backup or restore is running."""
-        for button in (*self.action_buttons.values(), self.change_folder):
-            button.setDisabled(busy)
+        for widget in (self.action_bar, self.change_folder):
+            widget.setDisabled(busy)
         self.progress_label.setVisible(busy)
         self.progress_bar.setVisible(busy)
         if not busy:

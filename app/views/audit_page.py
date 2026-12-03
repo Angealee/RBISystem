@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QDate, QTimer, Signal
+from PySide6.QtCore import QDate, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
-    QVBoxLayout, QWidget,
+    QComboBox, QDateEdit, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
 from app.models.audit_trail import AuditTrail
@@ -15,6 +15,8 @@ from app.models.listings import Page
 from app.utils.validators import SEARCH_LENGTH
 from app.views.dialogs.record_dialogs import describe_changes
 from app.views.records_page import MessageLine
+from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.filter_bar import FilterBar
 from app.views.widgets.record_table import Column, Pager, RecordTable
 
 SEARCH_DELAY_MS = 350
@@ -24,8 +26,8 @@ COLUMNS = (
     Column("User", lambda e: e.username, "user"),
     Column("Action", lambda e: e.action, "action"),
     Column("Module", lambda e: e.module, "module"),
-    Column("Table", lambda e: e.table_name, "table"),
-    Column("Record", lambda e: e.record_id),
+    Column("Table", lambda e: e.table_name, "table", default_visible=False),
+    Column("Record", lambda e: e.record_id, default_visible=False),
     Column("Description", lambda e: e.description, stretch=True),
 )
 
@@ -57,6 +59,8 @@ class AuditPage(QWidget):
 
     query_changed = Signal()
     entry_selected = Signal()
+    columns_changed = Signal(str, object)  # list_key, visible column names
+    list_key = "audit"
 
     def __init__(self) -> None:
         super().__init__()
@@ -69,54 +73,46 @@ class AuditPage(QWidget):
         self.scope_note = QLabel("")
         self.scope_note.setObjectName("muted")
         self.scope_note.setWordWrap(True)
+        self.scope_note.hide()
         layout.addWidget(self.scope_note)
 
-        first = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search the description")
+        self.search_input.setAccessibleName("Search")
+        self.search_input.setToolTip("Search the description (Ctrl+F)")
         self.search_input.setMaxLength(SEARCH_LENGTH)
         self.search_input.setClearButtonEnabled(True)
         self.user_input = QLineEdit()
         self.user_input.setPlaceholderText("User name")
         self.user_input.setMaxLength(SEARCH_LENGTH)
         self.user_input.setClearButtonEnabled(True)
-        self.user_input.setMaximumWidth(190)
         self.action_filter = QComboBox()
         self.module_filter = QComboBox()
         self.table_filter = QComboBox()
         for box, label in ((self.action_filter, "All actions"), (self.module_filter, "All modules"),
                            (self.table_filter, "All tables")):
             box.addItem(label, None)
-            box.setMinimumWidth(130)
-        first.addWidget(self.search_input, 1)
-        for widget in (self.user_input, self.action_filter, self.module_filter,
-                       self.table_filter):
-            first.addWidget(widget)
-        layout.addLayout(first)
-
-        second = QHBoxLayout()
-        second.addWidget(QLabel("From"))
         self.date_from = _date_box()
-        second.addWidget(self.date_from)
-        second.addWidget(QLabel("to"))
         self.date_to = _date_box()
-        second.addWidget(self.date_to)
         self.source_filter = QComboBox()
         self.source_filter.addItem("Application and database", None)
         self.source_filter.addItem("Application events", "APP")
         self.source_filter.addItem("Data changes (triggers)", "TRIGGER")
-        second.addWidget(self.source_filter)
         self.record_input = QLineEdit()
         self.record_input.setPlaceholderText("Record id")
-        self.record_input.setMaximumWidth(110)
         self.record_input.setMaxLength(12)
-        second.addWidget(self.record_input)
-        self.clear_button = QPushButton("Clear filters")
-        second.addWidget(self.clear_button)
-        second.addStretch(1)
-        layout.addLayout(second)
 
         self.table = RecordTable(COLUMNS, "when")
+        self.action_bar = ActionBar(())
+        self.action_bar.add_submenu(self.table.column_menu)
+        self.filter_bar = FilterBar(self.search_input, (
+            ("User", self.user_input), ("Action", self.action_filter),
+            ("Module", self.module_filter), ("Table", self.table_filter),
+            ("From", self.date_from), ("To", self.date_to),
+            ("Source", self.source_filter), ("Record id", self.record_input),
+        ), self.action_bar)
+        self.filter_bar.clear_requested.connect(self.clear_filters)
+        layout.addWidget(self.filter_bar)
         layout.addWidget(self.table, 3)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
@@ -127,6 +123,7 @@ class AuditPage(QWidget):
         bottom = QHBoxLayout()
         self.message_line = MessageLine()
         bottom.addWidget(self.message_line, 1)
+        bottom.addStretch()  # the message hides inside the main window
         self.pager = Pager()
         bottom.addWidget(self.pager)
         layout.addLayout(bottom)
@@ -142,10 +139,27 @@ class AuditPage(QWidget):
             box.currentIndexChanged.connect(self._filters_changed)
         for box in (self.date_from, self.date_to):
             box.dateChanged.connect(self._filters_changed)
-        self.clear_button.clicked.connect(self.clear_filters)
         self.table.sort_requested.connect(self._sort_changed)
         self.table.selection_changed.connect(self._show_details)
+        self.table.columns_changed.connect(self._columns_chosen)
         self.pager.page_requested.connect(self._page_changed)
+        for keys, slot in (("Ctrl+F", self._find_pressed), ("F5", self._reload_pressed)):
+            QShortcut(QKeySequence(keys), self).activated.connect(slot)
+
+    def _find_pressed(self) -> None:
+        self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search_input.selectAll()
+
+    def _reload_pressed(self) -> None:
+        self.query_changed.emit()
+
+    def _columns_chosen(self, names: object) -> None:
+        self.columns_changed.emit(self.list_key, names)
+
+    def restore_columns(self, saved: dict) -> None:
+        """Summary: Show the columns the user chose earlier, if any."""
+        if self.list_key in saved:
+            self.table.set_visible_columns(saved[self.list_key])
 
     # ------------------------------------------------------------
     # What the user asked for
@@ -184,6 +198,7 @@ class AuditPage(QWidget):
             box.blockSignals(True)
             box.setDate(NO_DATE)
             box.blockSignals(False)
+        self.filter_bar.refresh()
         self._filters_changed()
 
     def _typed(self) -> None:
@@ -206,7 +221,7 @@ class AuditPage(QWidget):
     # ------------------------------------------------------------
     def set_scope(self, everyone: bool) -> None:
         """Summary: Hide the user filter and say so when only the user's own entries show."""
-        self.user_input.setVisible(everyone)
+        self.filter_bar.set_available(self.user_input, everyone)
         self.scope_note.setVisible(not everyone)
         self.scope_note.setText("" if everyone else "Only your own activity is shown.")
 
@@ -214,6 +229,7 @@ class AuditPage(QWidget):
         _entries(self.action_filter, "All actions", facets.actions)
         _entries(self.module_filter, "All modules", facets.modules)
         _entries(self.table_filter, "All tables", facets.tables)
+        self.filter_bar.refresh()
 
     def set_result(self, result: Page[AuditTrail]) -> None:
         self._page = result.page

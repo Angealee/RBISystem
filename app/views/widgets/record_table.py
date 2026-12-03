@@ -4,14 +4,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, Qt, Signal
+from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableView, QWidget,
+    QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QTableView, QWidget,
 )
 
 from app.views.widgets.empty_state import EmptyState
 
 EMPTY_CELL = "—"
+ROW_HEIGHT = 40
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,7 @@ class Column:
     value: Callable[[Any], object]
     sort_key: str | None = None  # None: the column cannot be sorted
     stretch: bool = False
+    default_visible: bool = True  # False: offered in the Columns menu only
 
 
 def _record_identity(record: Any) -> object:
@@ -68,11 +71,19 @@ class RecordModel(QAbstractTableModel):
 
 
 class RecordTable(QTableView):
-    """Single-row selection; clicking a sortable header asks for a new order."""
+    """Single-row selection; clicking a sortable header asks for a new order.
+
+    Detailed:
+        Double click or Enter opens a row, Delete asks to remove it. The
+        columns can be chosen from `column_menu`, which is also the header's
+        right-click menu; the first column always stays.
+    """
 
     selection_changed = Signal()
     open_requested = Signal()
+    delete_requested = Signal()
     sort_requested = Signal(str, bool)  # sort key, descending
+    columns_changed = Signal(object)    # names of the columns the user chose
 
     def __init__(
         self, columns: Sequence[Column], default_sort: str = "", parent: QWidget | None = None
@@ -90,7 +101,7 @@ class RecordTable(QTableView):
         self.setShowGrid(False)
         self.setWordWrap(False)
         self.verticalHeader().hide()
-        self.verticalHeader().setDefaultSectionSize(32)
+        self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
 
         header = self.horizontalHeader()
         header.setHighlightSections(False)
@@ -107,6 +118,69 @@ class RecordTable(QTableView):
         self._show_sort()
         self.empty = EmptyState(self.viewport())
         self.empty.describe("Nothing to show")
+        self._build_column_menu()
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._header_menu)
+        self._apply_columns(self.default_columns())
+
+    # ------------------------------------------------------------
+    # Which columns show
+    # ------------------------------------------------------------
+    def _build_column_menu(self) -> None:
+        self.column_menu = QMenu("Columns", self)
+        self.column_actions: list[QAction] = []
+        for position, column in enumerate(self.records.columns):
+            action = self.column_menu.addAction(column.header)
+            action.setCheckable(True)
+            action.setData(position)
+            action.setEnabled(position > 0)  # a row needs something to be known by
+            self.column_actions.append(action)
+        self.column_menu.addSeparator()
+        self.reset_columns_action = self.column_menu.addAction("Reset columns")
+        self.column_menu.triggered.connect(self._column_chosen)
+
+    def default_columns(self) -> list[str]:
+        return [column.header for column in self.records.columns if column.default_visible]
+
+    def visible_columns(self) -> list[str]:
+        return [column.header for position, column in enumerate(self.records.columns)
+                if not self.isColumnHidden(position)]
+
+    def set_visible_columns(self, names: Sequence[str]) -> None:
+        """Summary: Show these columns. Unknown names are ignored; none known: defaults."""
+        known = [column.header for column in self.records.columns if column.header in names]
+        self._apply_columns(known or self.default_columns())
+
+    def _apply_columns(self, names: Sequence[str]) -> None:
+        stretched = False
+        for position, column in enumerate(self.records.columns):
+            shown = position == 0 or column.header in names
+            self.setColumnHidden(position, not shown)
+            self.column_actions[position].setChecked(shown)
+            stretched = stretched or (shown and column.stretch)
+        # Fill the width even when no stretching column is left.
+        self.horizontalHeader().setStretchLastSection(not stretched)
+
+    def _column_chosen(self, action: QAction) -> None:
+        if action is self.reset_columns_action:
+            self._apply_columns(self.default_columns())
+        else:
+            self._apply_columns(
+                [a.text() for a in self.column_actions if a.isChecked()])
+        self.columns_changed.emit(self.visible_columns())
+
+    def _header_menu(self, position: QPoint) -> None:
+        self.column_menu.popup(self.horizontalHeader().mapToGlobal(position))
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self.selected() is not None:
+            if event.key() == Qt.Key.Key_Delete:
+                self.delete_requested.emit()
+                return
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.open_requested.emit()
+        # Qt leaves Enter unhandled, so a window's default button still gets it.
+        super().keyPressEvent(event)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

@@ -45,6 +45,8 @@ def build_page_controllers(
     theme: str = "light",
     backup_folder: str = "",
     save_backup_folder=None,
+    columns: dict | None = None,
+    save_columns=None,
 ) -> dict[str, PageController]:
     """Summary: Put real pages into the window for the modules the user can see.
 
@@ -56,6 +58,8 @@ def build_page_controllers(
         theme: The current theme, which the dashboard charts follow.
         backup_folder: The saved backup folder (empty: the default).
         save_backup_folder: Called with a newly chosen backup folder.
+        columns: The saved column choices, by list name.
+        save_columns: Called with (list name, headings) when the user changes them.
     """
     controllers = {}
     for key, (page_class, controller_class) in BUILT_MODULES.items():
@@ -63,6 +67,12 @@ def build_page_controllers(
             continue
         page = page_class()
         window.set_page(key, page)
+        # Lists with a Columns menu (the accounts list sits inside the Users page).
+        for listing in (page, getattr(page, "accounts", None)):
+            if hasattr(listing, "restore_columns"):
+                listing.restore_columns(columns or {})
+                if save_columns is not None:
+                    listing.columns_changed.connect(save_columns)
         controllers[key] = controller_class(page, services, session)
         controllers[key].history = history
         controllers[key].theme = theme

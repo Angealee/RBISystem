@@ -216,7 +216,8 @@ class AppController(QObject):
         history = NavigationHistory()
         pages = build_page_controllers(
             self.services, window, session, history, self.theme.theme,
-            self.settings.backup_folder, self._remember_backup_folder)
+            self.settings.backup_folder, self._remember_backup_folder,
+            self.settings.columns, self._remember_columns)
         controller = MainController(self.auth, self.sessions, window, monitor, pages, history)
         controller.signed_out.connect(self._returned_from_main)
         controller.quit_requested.connect(self.quit)
@@ -231,6 +232,12 @@ class AppController(QObject):
     def _remember_backup_folder(self, folder: str) -> None:
         """Summary: Save the backup folder the administrator chose."""
         self.settings = replace(self.settings, backup_folder=folder)
+        self._save_settings()
+
+    def _remember_columns(self, list_name: str, shown: list) -> None:
+        """Summary: Save which columns a list should show."""
+        self.settings = replace(
+            self.settings, columns={**self.settings.columns, list_name: tuple(shown)})
         self._save_settings()
 
     def _cancel_forced_change(self) -> None:

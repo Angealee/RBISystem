@@ -48,6 +48,8 @@ ACCOUNT_ACTIONS = (
 class AccountsPage(RecordsPage):
     """The list of accounts."""
 
+    list_key = "accounts"
+
     def __init__(self) -> None:
         super().__init__(
             ACCOUNT_COLUMNS, ACCOUNT_ACTIONS, "Search by username, name or e-mail", "username",
