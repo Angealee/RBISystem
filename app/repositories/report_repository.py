@@ -41,7 +41,7 @@ class ReportRepository(BaseRepository):
 
     def zones(self) -> tuple[ZoneCount, ...]:
         """Summary: Households and residents of every zone, by name."""
-        return self._many(ZoneCount, "SELECT * FROM v_population_by_zone ORDER BY zone_name")
+        return self._many(ZoneCount, "SELECT * FROM v_population_by_zone ORDER BY zone_name IS NULL, zone_name")
 
     def civil_status(self) -> tuple[CivilCount, ...]:
         """Summary: Residents by civil status, the largest group first."""

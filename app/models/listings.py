@@ -55,7 +55,7 @@ class HouseholdListItem(Model):
     household_number: str
     house_no: str
     street_name: str
-    zone_name: str
+    zone_name: str | None
     sitio_name: str | None
     head_name: str | None
     member_count: int = converted(int)
@@ -179,7 +179,7 @@ class InsightHousehold(Model):
     id: int
     household_number: str
     member_count: int = converted(int)
-    zone_id: int
+    zone_id: int | None
 
 
 @dataclass(frozen=True)
@@ -196,8 +196,8 @@ class ZoneStreetLink(Model):
 class ExplorerRow(Model):
     """One line of the join that feeds the Address Explorer."""
 
-    zone_id: int
-    zone_name: str
+    zone_id: int | None
+    zone_name: str | None
     sitio_id: int | None
     sitio_name: str | None
     street_id: int

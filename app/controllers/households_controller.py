@@ -1,16 +1,16 @@
 """Connects the household page to the household service."""
 
 from app.controllers.record_controller import RecordController
-from app.core.exceptions import SimilarRecordError
 from app.core.permissions import Permission
 from app.services.history_service import HOUSEHOLDS_TABLE
 from app.views.dialogs.household_dialog import HouseholdDialog, HouseholdMembersDialog
 from app.views.dialogs.record_dialogs import FormerHeadDialog
+from app.views.dialogs.resident_dialog import ResidentDialog
 from app.views.widgets.form_dialog import FormDialog
 
 
 class HouseholdsController(RecordController):
-    """Register, edit, list members, archive, restore and purge households."""
+    """Register, edit, list members, add a head, archive, restore and purge households."""
 
     noun = "household"
     history_table = HOUSEHOLDS_TABLE
@@ -23,7 +23,6 @@ class HouseholdsController(RecordController):
     def __init__(self, page, services, session) -> None:
         super().__init__(page, services, session)
         self.head_dialog: FormerHeadDialog | None = None
-        self._warned = None
 
     def service(self):
         return self.services.households
@@ -34,10 +33,19 @@ class HouseholdsController(RecordController):
     def label_of(self, row) -> str:
         return f"Household {row.household_number}"
 
+    def can_add_resident(self) -> bool:
+        """Summary: Whether the user may record a person, directly or for approval."""
+        return self.session.can(Permission.INHABITANT_CREATE) or self.session.can(
+            Permission.REGISTRATION_SUBMIT)
+
     def update_buttons(self) -> None:
         super().update_buttons()
+        active = not self.page.query().archived
+        row = self.page.selected()
+        self.page.set_action("members", active, row is not None)
         self.page.set_action(
-            "members", not self.page.query().archived, self.page.selected() is not None)
+            "add_head",
+            active and self.can_add_resident() and row is not None and row.head_name is None)
 
     # ------------------------------------------------------------
     # Register and edit
@@ -65,16 +73,11 @@ class HouseholdsController(RecordController):
         results = []
         entered = (dialog.form(), dialog.head_form())
 
-        def save() -> None:
-            # After a "very similar name" warning, the same entries confirm the add.
-            try:
-                results.append(self.services.households.create(
-                    entered[0], entered[1], confirm_similar=entered == self._warned))
-            except SimilarRecordError:
-                self._warned = entered
-                raise
+        def add(confirmed: bool) -> None:
+            results.append(self.services.households.create(
+                entered[0], entered[1], confirm_similar=confirmed))
 
-        if self.attempt(save, dialog):
+        if self.attempt(self.with_confirmation(entered, add), dialog):
             self.finish(
                 "The household was registered. Its head is waiting for approval."
                 if results[0].head_queued else "The household was registered.")
@@ -115,9 +118,43 @@ class HouseholdsController(RecordController):
         dialog = HouseholdMembersDialog(
             details.summary, details.members,
             can_set_head=self.session.can(Permission.INHABITANT_UPDATE),
-            parent=self.window())
+            parent=self.window(), can_add_head=self.can_add_resident())
         dialog.set_head_requested.connect(self._choose_head)
+        dialog.add_head_requested.connect(self._open_add_head)
         self.open_dialog(dialog)
+
+    def add_head_record(self, _row) -> None:
+        self._open_add_head()
+
+    def _open_add_head(self) -> None:
+        """Summary: Enter a new person as the head of the chosen household."""
+        options = []
+        if not self.attempt(lambda: options.extend(self.services.households.options())):
+            return
+        household = next((o for o in options if o.id == self._target_id), None)
+        if household is None:
+            self.page.show_error("That household is archived or no longer exists.")
+            return
+        self._warned = None
+        self.open_dialog(
+            ResidentDialog(
+                needs_approval=not self.session.can(Permission.INHABITANT_CREATE),
+                parent=self.window(), head_of_household=household),
+            self._submit_new_head)
+
+    def _submit_new_head(self) -> None:
+        dialog = self.dialog
+        results = []
+        entered = (dialog.household_id(), dialog.fields.form())
+
+        def add(confirmed: bool) -> None:
+            results.append(self.services.inhabitants.add(
+                entered[0], entered[1], confirm_similar=confirmed))
+
+        if self.attempt(self.with_confirmation(entered, add), dialog):
+            self.finish(
+                "The head was sent to the Administrator for approval."
+                if results[0].queued else "The household head was added.")
 
     def _choose_head(self) -> None:
         members_dialog = self.dialog
@@ -125,6 +162,7 @@ class HouseholdsController(RecordController):
         if member is None:
             return
         self._new_head_id = member.id
+        self._warned = None
         current = next(
             (other for other in members_dialog.table.records.rows
              if other.relationship_to_head == "Head"), None)
@@ -153,12 +191,13 @@ class HouseholdsController(RecordController):
         members_dialog = self.dialog
         loaded = []
 
-        def save() -> None:
+        def save(confirmed: bool) -> None:
             self.services.households.set_head(
-                self._target_id, self._new_head_id, former_relationship)
+                self._target_id, self._new_head_id, former_relationship, confirmed=confirmed)
             loaded.append(self.services.households.details(self._target_id))
 
-        if not self.attempt(save, error_target):
+        entered = (self._target_id, self._new_head_id, former_relationship)
+        if not self.attempt(self.with_confirmation(entered, save), error_target):
             return False
         members_dialog.set_members(loaded[0].members)
         self.refresh()

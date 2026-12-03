@@ -76,8 +76,10 @@ def test_household_rules():
     with pytest.raises(ValidationError) as caught:
         validate_household(HouseholdForm("HH 1;--", "", None, None))
     text = str(caught.value)
-    for fragment in ("Household number:", "House number is required", "street", "zone"):
+    for fragment in ("Household number:", "House number is required", "street"):
         assert fragment in text
+    assert "zone" not in text
+    assert validate_household(HouseholdForm("HH-0002", "1", 1, None)).zone_id is None
 
 
 def test_lookup_reason_and_relationship():

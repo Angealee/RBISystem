@@ -1,20 +1,25 @@
 """Rules shared by the household and resident services."""
 
+from collections.abc import Sequence
 from dataclasses import replace
+from datetime import date
 
 from app.algorithms.duplicates import similar_names
 from app.core.exceptions import (
-    ConflictError, DuplicateRecordError, RecordNotFoundError, SimilarRecordError,
-    ValidationError,
+    ConfirmationNeededError, ConflictError, DuplicateRecordError, RecordNotFoundError,
+    SimilarRecordError, ValidationError,
 )
 from app.models.listings import PossibleMatch
 from app.models.forms import ListQuery
 from app.models.household import Household
+from app.models.inhabitant import Relationship
 from app.models.listings import Page
 from app.repositories.household_repository import HouseholdRepository
 from app.repositories.inhabitant_repository import InhabitantRepository
 from app.repositories.registration_repository import RegistrationRepository
-from app.utils.validators import SEARCH_LENGTH, clean_text
+from app.utils.validators import (
+    CHILD_RELATIONSHIPS, SEARCH_LENGTH, age_order_wrong, clean_text,
+)
 
 MAXIMUM_PAGE_SIZE = 200
 HOUSEHOLD_HAS_HEAD = "This household already has a head. Choose another relationship."
@@ -108,22 +113,73 @@ def similar_people(inhabitants: InhabitantRepository, form, exclude_id: int = 0)
     )
 
 
-def ensure_not_similar(inhabitants: InhabitantRepository, form, confirmed: bool) -> None:
+def age_warnings(
+    inhabitants: InhabitantRepository, household_id: int, relationship: str, born: date,
+    exclude_id: int = 0,
+) -> list[str]:
+    """Summary: Where birth dates contradict "child of" or "parent of" the head.
+
+    Detailed:
+        For a member, the date is compared with the head's. For a head, every
+        child and parent already in the household is compared with it.
+
+    Args:
+        exclude_id: The resident being changed, so it is not compared with itself.
+    """
+    if relationship == Relationship.HEAD.value:
+        return [
+            f"Date of birth: {member.first_name} {member.last_name} is recorded as "
+            f"{member.relationship_to_head.value} (born {member.date_of_birth}), which does "
+            "not fit a head born on this date."
+            for member in inhabitants.members(household_id)
+            if member.id != exclude_id
+            and age_order_wrong(member.relationship_to_head.value, member.date_of_birth, born)
+        ]
+    head = inhabitants.active_head(household_id, exclude_id)
+    if head is None or not age_order_wrong(relationship, born, head.date_of_birth):
+        return []
+    order = "younger" if relationship in CHILD_RELATIONSHIPS else "older"
+    return [f"Relationship to household head: a {relationship} should be {order} than the "
+            f"head, who was born {head.date_of_birth}."]
+
+
+def ensure_confirmed(warnings: list[str], confirmed: bool) -> None:
+    """Summary: Ask the user to check the warnings before saving.
+
+    Raises:
+        ConfirmationNeededError: There are warnings and the user has not confirmed.
+    """
+    if warnings and not confirmed:
+        raise ConfirmationNeededError(
+            [*warnings, "If this is correct, press the button again to save anyway."])
+
+
+def ensure_not_similar(
+    inhabitants: InhabitantRepository, form, confirmed: bool, warnings: Sequence[str] = (),
+) -> None:
     """Summary: Ask for confirmation when a very similar resident exists.
+
+    Detailed:
+        Other warnings about the same entry are shown in the same message, so
+        one confirmation never hides a warning the user has not seen.
 
     Raises:
         SimilarRecordError: Similar residents exist and the user has not confirmed.
+        ConfirmationNeededError: Only the other warnings apply.
     """
     if confirmed:
         return
     matches = similar_people(inhabitants, form)
-    if matches:
-        names = "; ".join(
-            f"{m.full_name} (household {m.household_number}"
-            f"{', archived' if m.archived else ''})" for m in matches[:3])
-        raise SimilarRecordError(
-            f"A resident with a very similar name and the same birth date exists: {names}. "
-            "If this is a different person, press the button again to add anyway.", matches)
+    if not matches:
+        ensure_confirmed(list(warnings), confirmed)
+        return
+    names = "; ".join(
+        f"{m.full_name} (household {m.household_number}"
+        f"{', archived' if m.archived else ''})" for m in matches[:3])
+    raise SimilarRecordError([
+        *warnings,
+        f"A resident with a very similar name and the same birth date exists: {names}. "
+        "If this is a different person, press the button again to add anyway."], matches)
 
 
 def prepared_query(query: ListQuery, default_sort: str) -> ListQuery:

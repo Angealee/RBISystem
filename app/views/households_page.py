@@ -16,6 +16,7 @@ ACTIONS = (
     ("add", "Register household"),
     ("edit", "Edit"),
     ("members", "Members"),
+    ("add_head", "Add head"),
     ("archive", "Archive"),
     ("restore", "Restore"),
     ("purge", "Delete permanently"),

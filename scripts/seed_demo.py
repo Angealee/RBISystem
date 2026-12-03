@@ -16,6 +16,8 @@ Detailed:
 Usage:
     .venv\\Scripts\\python.exe scripts\\seed_demo.py
     .venv\\Scripts\\python.exe scripts\\seed_demo.py --households 1200 --rebuild
+    .venv\\Scripts\\python.exe scripts\\seed_demo.py --capas --rebuild
+        (50 made-up residents with addresses in Capas, Tarlac; see --residents and --barangay)
     Then set  name = rbi_db_demo  under [database] in %APPDATA%\\RBI System\\config.ini,
     or type the database name on the connection screen.
 """
@@ -44,6 +46,7 @@ from app.repositories.sitio_repository import SitioRepository  # noqa: E402
 from app.repositories.street_repository import StreetRepository  # noqa: E402
 from app.repositories.zone_repository import ZoneRepository  # noqa: E402
 from app.services.account_setup_service import AccountSetupService  # noqa: E402
+from scripts.set_barangay import set_barangay  # noqa: E402
 from scripts.setup_database import build_database, load_dba_settings  # noqa: E402
 
 DEMO_ADMIN = "demo_admin"
@@ -83,6 +86,23 @@ EXTRA_STREETS = (
 EXTRA_ZONES = ("Sample Zone 6", "Sample Zone 7", "Sample Zone 8")
 EXTRA_SITIOS = ("Sample Sitio D", "Sample Sitio E", "Sample Sitio F")
 
+# The Capas, Tarlac set. The barangay is a real one; the people, house numbers,
+# puroks and sitios are made up.
+CAPAS_REGION, CAPAS_PROVINCE, CAPAS_CITY = "Region III", "Tarlac", "Capas"
+CAPAS_BARANGAY = "Cristo Rey"
+CAPAS_RESIDENTS = 50
+CAPAS_STREETS = (
+    "Capas-Botolan Road", "MacArthur Highway", "Rizal Street", "Mabini Street",
+    "Bonifacio Street", "Luna Street",
+)
+CAPAS_ZONES = ("Purok 1", "Purok 2", "Purok 3", "Purok 4")
+CAPAS_SITIOS = ("Sitio Maligaya", "Sitio Masagana", "Sitio Bagong Silang")
+CAPAS_PLACES = (
+    "Capas, Tarlac", "Capas, Tarlac", "Capas, Tarlac", "Tarlac City, Tarlac",
+    "Concepcion, Tarlac", "Bamban, Tarlac", "Angeles City, Pampanga",
+)
+CAPAS_JOBS = tuple(job for job in JOBS if job != "Fisherman")
+
 
 @dataclass(frozen=True)
 class DemoSummary:
@@ -100,14 +120,16 @@ class DemoSummary:
 class _Maker:
     """Generates plausible people with the random generator it was given."""
 
-    def __init__(self, rng: random.Random, today: date) -> None:
+    def __init__(self, rng: random.Random, today: date, places=PLACES, jobs=JOBS) -> None:
+        self.places, self.jobs = places, jobs
         self.rng = rng
         self.today = today
         self.keys: set[str] = set()
 
     def born(self, age: int) -> date:
         """A birth date that makes someone `age` years old."""
-        start = self.today - timedelta(days=age * 365 + self.rng.randrange(365))
+        # Whole years including leap days, so an adult is never a few days under age.
+        start = self.today - timedelta(days=int(age * 365.25) + 1 + self.rng.randrange(364))
         return max(start, date(1905, 1, 1))
 
     def person(self, last: str, age: int, sex: str, relationship: str,
@@ -121,7 +143,7 @@ class _Maker:
                 self.keys.add(key)
                 return ResidentForm(
                     last_name=last, first_name=first, middle_name=middle, ext=None,
-                    date_of_birth=born, place_of_birth=self.rng.choice(PLACES), sex=sex,
+                    date_of_birth=born, place_of_birth=self.rng.choice(self.places), sex=sex,
                     marital_status=marital, citizenship="Filipino",
                     occupation=self._occupation(age), relationship_to_head=relationship)
             first = self.rng.choice(FEMALE_NAMES if sex == "Female" else MALE_NAMES)
@@ -134,7 +156,7 @@ class _Maker:
             return "Student"
         if age > 68:
             return self.rng.choice(("Retired", "Retired", "Store Owner", None))
-        return self.rng.choice(JOBS)
+        return self.rng.choice(self.jobs)
 
     def family(self) -> list[ResidentForm]:
         """One household's members: the head first."""
@@ -295,6 +317,75 @@ def generate_demo_data(
         sitios=len(sitio_ids))
 
 
+def name_capas(dba, database_name: str, barangay: str) -> None:
+    """Summary: Set the demo database's location (only the DBA may change it)."""
+    connection = Database.open(dba.user, dba.password, database_name, dba.host, dba.port)
+    try:
+        set_barangay(connection, CAPAS_REGION, CAPAS_PROVINCE, CAPAS_CITY, barangay)
+    finally:
+        connection.close()
+
+
+def generate_capas_data(
+    database: Database, acting_user_id: int, residents: int = CAPAS_RESIDENTS,
+    seed: int = 2026,
+) -> DemoSummary:
+    """Summary: Replace the sample addresses with Capas ones and add made-up residents.
+
+    Detailed:
+        Families are added until there are exactly `residents` people; the last
+        family is cut short if needed (its head is always kept). Some households
+        have no zone or no sitio, as in real places. Meant for a fresh database.
+
+    Args:
+        database: Connection of the application account.
+        acting_user_id: An existing Administrator the changes are attributed to.
+        residents: How many people to create.
+        seed: Random seed; the same seed gives the same people.
+    """
+    rng = random.Random(seed)
+    maker = _Maker(rng, date.today(), CAPAS_PLACES, CAPAS_JOBS)
+    database.set_audit_user(acting_user_id)
+    barangay = BarangayRepository(database).current()
+    if barangay is None:
+        raise RuntimeError("The database has no barangay. Run setup_database.py first.")
+
+    ids = []
+    with database.transaction():
+        for repository, names in ((StreetRepository(database), CAPAS_STREETS),
+                                  (ZoneRepository(database), CAPAS_ZONES),
+                                  (SitioRepository(database), CAPAS_SITIOS)):
+            for item in repository.list_with_usage():
+                if item.name.startswith("Sample ") and not item.household_count:
+                    repository.delete(item.id)
+            existing = {item.name: item.id for item in repository.list_with_usage()}
+            ids.append([existing.get(name) or repository.insert(name) for name in names])
+    street_ids, zone_ids, sitio_ids = ids
+
+    households = HouseholdRepository(database)
+    people = InhabitantRepository(database)
+    created = number = 0
+    with database.transaction():
+        while created < residents:
+            number += 1
+            household_id = households.insert(barangay.id, HouseholdForm(
+                household_number=f"HH-{number:04d}",
+                house_no=str(rng.randrange(1, 300)) + rng.choice(("", "", "", "A", "B")),
+                street_id=rng.choice(street_ids),
+                zone_id=rng.choice(zone_ids + [None]),
+                sitio_id=rng.choice(sitio_ids + [None, None, None]),
+            ))
+            for member_number, form in enumerate(
+                    maker.family()[:residents - created], start=1):
+                people.insert(household_id, member_number, form)
+                created += 1
+
+    database.set_audit_user(None)
+    return DemoSummary(
+        households=number, residents=created, archived=0, near_duplicates=0,
+        streets=len(street_ids), zones=len(zone_ids), sitios=len(sitio_ids))
+
+
 def main() -> int:
     """Summary: Build the demo database and fill it.
 
@@ -306,6 +397,12 @@ def main() -> int:
     parser.add_argument("--households", type=int, default=800)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--rebuild", action="store_true", help="replace an existing demo database")
+    parser.add_argument("--capas", action="store_true",
+                        help="a small set with addresses in Capas, Tarlac")
+    parser.add_argument("--residents", type=int, default=CAPAS_RESIDENTS,
+                        help="with --capas: how many residents")
+    parser.add_argument("--barangay", default=CAPAS_BARANGAY,
+                        help="with --capas: the Capas barangay to name")
     arguments = parser.parse_args()
     if arguments.database == "rbi_db" or not arguments.database.endswith(("_demo", "_test")):
         print("The demo database name must end in _demo (your real database is never touched).")
@@ -335,8 +432,13 @@ def main() -> int:
             print(f"The password was not accepted: {error}")
             return 1
         print("Creating households and residents...")
-        summary = generate_demo_data(
-            database, admin_id, households=arguments.households, seed=arguments.seed)
+        if arguments.capas:
+            name_capas(dba, arguments.database, arguments.barangay)
+            summary = generate_capas_data(
+                database, admin_id, residents=arguments.residents, seed=arguments.seed)
+        else:
+            summary = generate_demo_data(
+                database, admin_id, households=arguments.households, seed=arguments.seed)
     finally:
         database.close()
 

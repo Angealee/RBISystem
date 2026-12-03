@@ -25,10 +25,12 @@ from app.services.access_service import AccessService
 from app.services.auth_service import AuthService
 from app.services.db_errors import translated_errors
 from app.services.record_rules import (
-    HOUSEHOLD_HAS_HEAD, ensure_current, ensure_new_person, ensure_not_similar, fetch_page,
-    locked_active_household, prepared_query,
+    HOUSEHOLD_HAS_HEAD, age_warnings, ensure_confirmed, ensure_current, ensure_new_person,
+    ensure_not_similar, fetch_page, locked_active_household, prepared_query,
 )
-from app.utils.validators import validate_reason, validate_relationship, validate_resident
+from app.utils.validators import (
+    relationship_problem, validate_reason, validate_relationship, validate_resident,
+)
 
 DEFAULT_SORT = "name"
 SAVE_CONFLICT = "This person or household head was just saved by someone else."
@@ -84,13 +86,15 @@ class InhabitantService:
             One transaction that locks the household, checks duplicates and the
             head rule, and (when saving directly) allocates the member number.
             An exact duplicate is refused. A very similar name born on the same
-            date (one or two letters apart) is refused once, so that a typing
-            slip is noticed; the user confirms with confirm_similar=True.
+            date (one or two letters apart), or a child or parent whose age does
+            not fit the head, is refused once so that a slip is noticed; the
+            user confirms with confirm_similar=True.
 
         Raises:
             ValidationError: Invalid fields or household.
             DuplicateRecordError: The person is already recorded or queued.
             SimilarRecordError: A very similar resident exists and was not confirmed.
+            ConfirmationNeededError: The ages do not fit and were not confirmed.
         """
         direct = self._access.allows(Permission.INHABITANT_CREATE)
         session = self._access.require(
@@ -105,7 +109,10 @@ class InhabitantService:
                 ensure_new_person(
                     self._households, self._inhabitants, self._registrations, form)
                 self._ensure_head_free(household_id, form.relationship_to_head)
-                ensure_not_similar(self._inhabitants, form, confirm_similar)
+                ensure_not_similar(
+                    self._inhabitants, form, confirm_similar,
+                    age_warnings(self._inhabitants, household_id,
+                                 form.relationship_to_head, form.date_of_birth))
                 if direct:
                     number = self._inhabitants.next_member_number(household_id)
                     record_id = self._inhabitants.insert(household_id, number, form)
@@ -116,12 +123,13 @@ class InhabitantService:
 
     def update(
         self, inhabitant_id: int, form: ResidentForm,
-        expected_updated_at: datetime | None = None,
+        expected_updated_at: datetime | None = None, confirmed: bool = False,
     ) -> None:
         """Summary: Save edited details of an active resident.
 
         Raises:
             ConflictError: Someone changed it since the form was opened.
+            ConfirmationNeededError: The new ages do not fit and were not confirmed.
         """
         self._access.require(Permission.INHABITANT_UPDATE)
         form = validate_resident(form)
@@ -136,10 +144,16 @@ class InhabitantService:
                     exclude_id=inhabitant_id)
                 self._ensure_head_free(
                     household_id, form.relationship_to_head, inhabitant_id)
+                # Only when it matters, so other corrections are not interrupted.
+                if (form.relationship_to_head != record.relationship_to_head.value
+                        or form.date_of_birth != record.date_of_birth):
+                    ensure_confirmed(age_warnings(
+                        self._inhabitants, household_id, form.relationship_to_head,
+                        form.date_of_birth, inhabitant_id), confirmed)
                 self._inhabitants.update(inhabitant_id, form)
 
     def transfer(self, inhabitant_id: int, target_household_id: int | None,
-                 relationship: str) -> None:
+                 relationship: str, confirmed: bool = False) -> None:
         """Summary: Move a resident to another household.
 
         Detailed:
@@ -162,6 +176,12 @@ class InhabitantService:
                 self._ensure_unmoved(record, source_id)
                 self._ensure_active(record)
                 self._ensure_head_free(target_household_id, relationship)
+                problem = relationship_problem(relationship, record.sex.value)
+                if problem:
+                    raise ValidationError(problem)
+                ensure_confirmed(age_warnings(
+                    self._inhabitants, target_household_id, relationship,
+                    record.date_of_birth, inhabitant_id), confirmed)
                 number = self._inhabitants.next_member_number(target_household_id)
                 self._inhabitants.move(
                     inhabitant_id, target_household_id, number, relationship)

@@ -11,7 +11,7 @@ JOINS = (
     "FROM inhabitants i "
     "JOIN households h ON h.id = i.household_id "
     "JOIN streets s ON s.id = h.street_id "
-    "JOIN zone z ON z.id = h.zone_id "
+    "LEFT JOIN zone z ON z.id = h.zone_id "
     "LEFT JOIN sitio st ON st.id = h.sitio_id "
 )
 FILTERS = (

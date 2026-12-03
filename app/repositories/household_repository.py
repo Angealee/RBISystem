@@ -15,7 +15,7 @@ SELECT_ITEMS = (
     "h.archived_at, h.updated_at "
     "FROM households h "
     "JOIN streets s ON s.id = h.street_id "
-    "JOIN zone z ON z.id = h.zone_id "
+    "LEFT JOIN zone z ON z.id = h.zone_id "
     "LEFT JOIN sitio st ON st.id = h.sitio_id "
 )
 # Optional filters are written so that the statement never changes.
@@ -88,9 +88,9 @@ class HouseholdRepository(BaseRepository):
         return self._many(
             HouseholdOption,
             "SELECT h.id, h.household_number, "
-            "CONCAT(h.house_no, ' ', s.name, ', ', z.name) AS address "
+            "CONCAT_WS(', ', CONCAT(h.house_no, ' ', s.name), z.name) AS address "
             "FROM households h JOIN streets s ON s.id = h.street_id "
-            "JOIN zone z ON z.id = h.zone_id "
+            "LEFT JOIN zone z ON z.id = h.zone_id "
             "WHERE h.archived_at IS NULL ORDER BY h.household_number",
         )
 

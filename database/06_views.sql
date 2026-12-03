@@ -61,7 +61,7 @@ SELECT
 FROM inhabitants i
 JOIN households h    ON h.id = i.household_id
 JOIN streets s       ON s.id = h.street_id
-JOIN zone z          ON z.id = h.zone_id
+LEFT JOIN zone z     ON z.id = h.zone_id
 LEFT JOIN sitio st   ON st.id = h.sitio_id
 JOIN barangay_name b ON b.id = h.barangay_id
 WHERE i.archived_at IS NULL
@@ -69,6 +69,7 @@ WHERE i.archived_at IS NULL
 
 -- ------------------------------------------------------------
 -- Households and residents per zone (zones with none show zero).
+-- Households without a zone are counted in one row with a NULL zone.
 -- ------------------------------------------------------------
 CREATE OR REPLACE DEFINER = 'rbi_owner'@'localhost' SQL SECURITY INVOKER VIEW v_population_by_zone AS
 SELECT
@@ -81,7 +82,19 @@ SELECT
 FROM zone z
 LEFT JOIN households h  ON h.zone_id = z.id AND h.archived_at IS NULL
 LEFT JOIN inhabitants i ON i.household_id = h.id AND i.archived_at IS NULL
-GROUP BY z.id, z.name;
+GROUP BY z.id, z.name
+UNION ALL
+SELECT
+    NULL,
+    NULL,
+    COUNT(DISTINCT h.id),
+    COUNT(i.id),
+    COALESCE(SUM(i.sex = 'Male'), 0),
+    COALESCE(SUM(i.sex = 'Female'), 0)
+FROM households h
+LEFT JOIN inhabitants i ON i.household_id = h.id AND i.archived_at IS NULL
+WHERE h.zone_id IS NULL AND h.archived_at IS NULL
+HAVING COUNT(h.id) > 0;
 
 -- ------------------------------------------------------------
 -- Population pyramid: five-year age bands by sex.
@@ -114,7 +127,7 @@ SELECT
     z.name AS zone_name,
     COUNT(i.id) AS member_count
 FROM households h
-JOIN zone z ON z.id = h.zone_id
+LEFT JOIN zone z ON z.id = h.zone_id
 LEFT JOIN inhabitants i ON i.household_id = h.id AND i.archived_at IS NULL
 WHERE h.archived_at IS NULL
 GROUP BY h.id, h.household_number, h.zone_id, z.name;

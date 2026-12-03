@@ -12,6 +12,7 @@ import re
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QWidget
 
+from app.utils.validators import clean_text, field_problem, normalise_extension
 from app.views.theme import refresh_style
 from app.views.widgets.password_field import PasswordField
 
@@ -76,6 +77,41 @@ def clear_mark(widget: QWidget) -> None:
         refresh_style(target)
     widget.field_note.clear()
     widget.field_note.hide()
+
+
+class _LeaveCheck(QObject):
+    """Tidies a field and reports its problem as soon as the cursor leaves it."""
+
+    def __init__(self, widget: QWidget, key: str) -> None:
+        super().__init__(widget)
+        self._widget, self._key = widget, key
+        line = widget.lineEdit() if isinstance(widget, QComboBox) else widget
+        line.editingFinished.connect(self.check)
+
+    def check(self) -> None:
+        widget = self._widget
+        combo = isinstance(widget, QComboBox)
+        typed = widget.currentText() if combo else widget.text()
+        tidy = normalise_extension(typed) if self._key == "ext" else clean_text(typed)
+        if self._key == "date_of_birth" and len(tidy) == 8 and tidy.isdigit():
+            tidy = f"{tidy[:4]}-{tidy[4:6]}-{tidy[6:]}"
+        if tidy != typed:
+            widget.setEditText(tidy) if combo else widget.setText(tidy)
+        problem = field_problem(self._key, tidy)
+        if problem:
+            mark(widget, problem)
+        else:
+            clear_mark(widget)
+
+
+def check_on_leave(widget: QWidget, key: str) -> None:
+    """Summary: Validate a line edit or editable drop-down when it is left.
+
+    Args:
+        widget: A field created with a label (so it has a note under it).
+        key: Its rule, as understood by validators.field_problem.
+    """
+    widget.leave_check = _LeaveCheck(widget, key)
 
 
 def mark_problems(container: QWidget, message: str) -> int:

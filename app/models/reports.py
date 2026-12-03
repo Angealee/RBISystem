@@ -14,6 +14,8 @@ from pathlib import Path
 
 from app.models.base import Model, converted
 
+NO_ZONE = "(no zone)"
+
 
 @dataclass(frozen=True)
 class DashboardKpis(Model):
@@ -43,14 +45,22 @@ class PyramidRow(Model):
 
 @dataclass(frozen=True)
 class ZoneCount(Model):
-    """Households and residents of one zone."""
+    """Households and residents of one zone.
 
-    zone_id: int
-    zone_name: str
+    The households that have no zone are counted together, with no id or name.
+    """
+
+    zone_id: int | None
+    zone_name: str | None
     household_count: int = converted(int)
     inhabitant_count: int = converted(int)
     male_count: int = converted(int)
     female_count: int = converted(int)
+
+    @property
+    def label(self) -> str:
+        """The zone name, or the wording for households without one."""
+        return self.zone_name or NO_ZONE
 
 
 @dataclass(frozen=True)
@@ -127,7 +137,7 @@ class ResidentRecord(Model):
     occupation: str | None
     house_no: str
     street_name: str
-    zone_name: str
+    zone_name: str | None
     sitio_name: str | None
     full_address: str
     created_at: datetime

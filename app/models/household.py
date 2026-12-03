@@ -15,7 +15,7 @@ class Household(Model):
     household_number: str
     house_no: str
     street_id: int
-    zone_id: int
+    zone_id: int | None
     sitio_id: int | None
     archived_at: datetime | None
     archived_by: int | None

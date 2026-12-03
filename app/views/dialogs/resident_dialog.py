@@ -3,14 +3,15 @@
 from collections.abc import Sequence
 from datetime import date
 
-from PySide6.QtCore import QRegularExpression, Qt
-from PySide6.QtGui import QRegularExpressionValidator
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QCompleter, QLineEdit, QVBoxLayout, QWidget
 
 from app.models.forms import ResidentForm
 from app.models.inhabitant import Inhabitant, MaritalStatus, Relationship, Sex
 from app.models.listings import HouseholdOption
-from app.utils.validators import LIMITS
+from app.utils.validators import BIRTH_DATE_MINIMUM, LIMITS
+from app.views.widgets.date_field import DateField
+from app.views.widgets.field_marks import check_on_leave
 from app.views.widgets.form_dialog import FormDialog, choice_box, field_row, select_data
 
 NAME_EXTENSIONS = ("", "Jr.", "Sr.", "II", "III", "IV")
@@ -46,14 +47,6 @@ def _line(key: str, placeholder: str = "") -> QLineEdit:
     return line
 
 
-def parse_date(text: str) -> date | None:
-    """Summary: A YYYY-MM-DD date, or None when the text is not a real date."""
-    try:
-        return date.fromisoformat(text.strip())
-    except ValueError:
-        return None
-
-
 class ResidentFields(QWidget):
     """The personal details of a resident."""
 
@@ -70,10 +63,7 @@ class ResidentFields(QWidget):
         self.extension.setEditable(True)
         self.extension.addItems(NAME_EXTENSIONS)
         self.extension.lineEdit().setMaxLength(LIMITS["ext"])
-        self.birth_date = QLineEdit()
-        self.birth_date.setPlaceholderText("YYYY-MM-DD")
-        self.birth_date.setValidator(QRegularExpressionValidator(
-            QRegularExpression(r"\d{0,4}-?\d{0,2}-?\d{0,2}"), self.birth_date))
+        self.birth_date = DateField(BIRTH_DATE_MINIMUM, date.today())
         self.birth_place = _line("place_of_birth")
         self.sex = choice_box(Sex)
         self.marital_status = choice_box(MaritalStatus)
@@ -98,6 +88,16 @@ class ResidentFields(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         self.relationship_row.setLayout(row)
         layout.addWidget(self.relationship_row)
+        self._check_fields_when_left()
+
+    def _check_fields_when_left(self) -> None:
+        for key, widget in (
+            ("last_name", self.last_name), ("first_name", self.first_name),
+            ("middle_name", self.middle_name), ("ext", self.extension),
+            ("date_of_birth", self.birth_date), ("place_of_birth", self.birth_place),
+            ("citizenship", self.citizenship), ("occupation", self.occupation),
+        ):
+            check_on_leave(widget, key)
 
     def fix_as_head(self) -> None:
         """Summary: Used when the person being added is the household head."""
@@ -125,7 +125,7 @@ class ResidentFields(QWidget):
             first_name=self.first_name.text(),
             middle_name=self.middle_name.text(),
             ext=self.extension.currentText(),
-            date_of_birth=parse_date(self.birth_date.text()),
+            date_of_birth=self.birth_date.value(),
             place_of_birth=self.birth_place.text(),
             sex=self.sex.currentData() or "",
             marital_status=self.marital_status.currentData() or "",
@@ -136,7 +136,11 @@ class ResidentFields(QWidget):
 
 
 class ResidentDialog(FormDialog):
-    """Adds a resident (choosing the household) or edits one."""
+    """Adds a resident (choosing the household) or edits one.
+
+    With head_of_household the new person is that household's head: the
+    household and the relationship are already decided.
+    """
 
     def __init__(
         self,
@@ -144,9 +148,12 @@ class ResidentDialog(FormDialog):
         record: Inhabitant | None = None,
         needs_approval: bool = False,
         parent: QWidget | None = None,
+        head_of_household: HouseholdOption | None = None,
     ) -> None:
         adding = record is None
         title = "Add resident" if adding else "Edit resident"
+        if head_of_household is not None:
+            title, households = "Add household head", (head_of_household,)
         submit = "Submit for approval" if adding and needs_approval else "Save"
         super().__init__(title, submit, parent, width=620)
         self.household: QComboBox | None = None
@@ -159,6 +166,10 @@ class ResidentDialog(FormDialog):
         self.fields = ResidentFields()
         if record is not None:
             self.fields.set_values(record)
+        if head_of_household is not None:
+            self.household.setCurrentIndex(0)
+            self.household.setEnabled(False)
+            self.fields.fix_as_head()
         self.body.addWidget(self.fields)
 
     def household_id(self) -> int | None:

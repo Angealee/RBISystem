@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from app.models.reports import AdminPanel, DashboardKpis
+from app.models.reports import NO_ZONE, AdminPanel, DashboardKpis
 from app.views.records_page import MessageLine
 from app.views.widgets.record_table import Column, RecordTable
 from app.views.widgets.segmented import SegmentedSwitch, segmented_tabs
@@ -288,7 +288,8 @@ class DashboardPage(QWidget):
                   rows: Sequence[Sequence[object]]) -> None:
         self.charts[key].set_chart(png, headers, rows)
         if key == "zones":
-            self.charts[key].summary.setText(_plural(len(rows), "zone"))
+            named = sum(1 for row in rows if row[0] != NO_ZONE)
+            self.charts[key].summary.setText(_plural(named, "zone"))
 
     def set_admin(self, admin: AdminPanel | None) -> None:
         """Summary: Offer the System health tab, or only the overview when admin is None."""

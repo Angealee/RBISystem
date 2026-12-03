@@ -6,7 +6,10 @@ Detailed:
     restore, purge and history actions.
 """
 
+from collections.abc import Callable
+
 from app.controllers.page_controller import PageController
+from app.core.exceptions import ConfirmationNeededError
 from app.core.permissions import Permission
 from app.views.dialogs.record_dialogs import (
     ConfirmDialog, HistoryDialog, PasswordConfirmDialog, ReasonDialog,
@@ -28,6 +31,7 @@ class RecordController(PageController):
     def __init__(self, page, services, session) -> None:
         super().__init__(page, services, session)
         self._target_id: int | None = None
+        self._warned = None  # the entries the user was asked to check
         page.query_changed.connect(self.refresh)
         page.action_requested.connect(self.handle)
         page.table.selection_changed.connect(self.update_buttons)
@@ -96,6 +100,22 @@ class RecordController(PageController):
             if not button.isHidden() and button.isEnabled():
                 self.handle(action)
                 return
+
+    def with_confirmation(self, entered, action: Callable[[bool], object]):
+        """Summary: Wrap a save that may first ask the user to check the entries.
+
+        Args:
+            entered: What was typed. Saving the same entries again confirms them.
+            action: Does the save; its argument says whether the user confirmed.
+        """
+        def save() -> None:
+            try:
+                action(entered == self._warned)
+            except ConfirmationNeededError:
+                self._warned = entered
+                raise
+
+        return save
 
     def finish(self, message: str, action: tuple | None = None) -> None:
         """Summary: Close the dialog, reload and confirm (optionally with an action)."""

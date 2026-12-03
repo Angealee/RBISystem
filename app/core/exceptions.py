@@ -59,7 +59,16 @@ class DuplicateRecordError(ValidationError):
     """The record, name or number already exists."""
 
 
-class SimilarRecordError(ValidationError):
+class ConfirmationNeededError(ValidationError):
+    """Something looks wrong but may be right.
+
+    Detailed:
+        Not final: the user may check the details and submit the same entries
+        again to save them.
+    """
+
+
+class SimilarRecordError(ConfirmationNeededError):
     """A resident with a very similar name and the same birth date already exists.
 
     Detailed:

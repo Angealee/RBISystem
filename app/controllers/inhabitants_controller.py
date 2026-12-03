@@ -1,7 +1,6 @@
 """Connects the resident page to the resident service."""
 
 from app.controllers.record_controller import RecordController
-from app.core.exceptions import SimilarRecordError
 from app.core.permissions import Permission
 from app.services.history_service import INHABITANTS_TABLE
 from app.views.dialogs.record_dialogs import TransferDialog
@@ -18,10 +17,6 @@ class InhabitantsController(RecordController):
     restore_permission = Permission.INHABITANT_RESTORE
     purge_permission = Permission.INHABITANT_PURGE
     update_actions_keys = ("transfer", "edit")  # double click opens the last one
-
-    def __init__(self, page, services, session) -> None:
-        super().__init__(page, services, session)
-        self._warned = None
 
     def service(self):
         return self.services.inhabitants
@@ -56,16 +51,11 @@ class InhabitantsController(RecordController):
         results = []
         entered = (dialog.household_id(), dialog.fields.form())
 
-        def save() -> None:
-            # After a "very similar name" warning, the same entries confirm the add.
-            try:
-                results.append(self.services.inhabitants.add(
-                    entered[0], entered[1], confirm_similar=entered == self._warned))
-            except SimilarRecordError:
-                self._warned = entered
-                raise
+        def add(confirmed: bool) -> None:
+            results.append(self.services.inhabitants.add(
+                entered[0], entered[1], confirm_similar=confirmed))
 
-        if self.attempt(save, dialog):
+        if self.attempt(self.with_confirmation(entered, add), dialog):
             self.finish(
                 "The registration was sent to the Administrator for approval."
                 if results[0].queued else "The resident was added.")
@@ -74,16 +64,19 @@ class InhabitantsController(RecordController):
         records = []
         if self.attempt(lambda: records.append(self.services.inhabitants.get(row.id))):
             self._editing = records[0]
+            self._warned = None
             self.open_dialog(
                 ResidentDialog(record=records[0], parent=self.window()), self._submit_edit)
 
     def _submit_edit(self) -> None:
         dialog = self.dialog
-        if self.attempt(
-            lambda: self.services.inhabitants.update(
-                self._editing.id, dialog.fields.form(), self._editing.updated_at),
-            dialog,
-        ):
+        form = dialog.fields.form()
+
+        def update(confirmed: bool) -> None:
+            self.services.inhabitants.update(
+                self._editing.id, form, self._editing.updated_at, confirmed=confirmed)
+
+        if self.attempt(self.with_confirmation((self._editing.id, form), update), dialog):
             self.finish("The changes were saved.")
 
     # ------------------------------------------------------------
@@ -98,15 +91,17 @@ class InhabitantsController(RecordController):
             self.page.show_error("There is no other household to transfer to.")
             return
         relationship = row.relationship_to_head
+        self._warned = None
         self.open_dialog(
             TransferDialog(row.full_name, others, relationship, self.window()),
             self._submit_transfer)
 
     def _submit_transfer(self) -> None:
         dialog = self.dialog
-        if self.attempt(
-            lambda: self.services.inhabitants.transfer(
-                self._target_id, dialog.household_id(), dialog.chosen_relationship()),
-            dialog,
-        ):
+        entered = (self._target_id, dialog.household_id(), dialog.chosen_relationship())
+
+        def transfer(confirmed: bool) -> None:
+            self.services.inhabitants.transfer(*entered, confirmed=confirmed)
+
+        if self.attempt(self.with_confirmation(entered, transfer), dialog):
             self.finish("The resident was transferred.")

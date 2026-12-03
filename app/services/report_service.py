@@ -24,7 +24,7 @@ from app.exports import chart_renderer, excel_exporter, pdf_exporter
 from app.exports.common import ReportHeader
 from app.exports.excel_exporter import SheetData
 from app.models.audit_trail import AuditEvent
-from app.models.reports import ExportResult, ReportInfo, ResidentRecord
+from app.models.reports import NO_ZONE, ExportResult, ReportInfo, ResidentRecord
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.barangay_repository import BarangayRepository
 from app.repositories.report_repository import ReportRepository
@@ -251,11 +251,12 @@ class ReportService:
     def _by_zone_excel(self, path, header, _resident) -> int:
         residents = address_order(self._reports.residents())
         zones = SheetData("Zone totals", ("Zone", "Households", "Residents", "Male", "Female"), [
-            (z.zone_name, z.household_count, z.inhabitant_count, z.male_count, z.female_count)
+            (z.label, z.household_count, z.inhabitant_count, z.male_count, z.female_count)
             for z in self._reports.zones()])
+        named = sum(1 for row in zones.rows if row[0] != NO_ZONE)
         return excel_exporter.write_workbook(
             path, header, [zones, self._residents_sheet(residents)],
-            [("Residents", f"{len(residents):,}"), ("Zones", f"{len(zones.rows):,}")])
+            [("Residents", f"{len(residents):,}"), ("Zones", f"{named:,}")])
 
     def _summary_excel(self, path, header, _resident) -> int:
         kpis = self._reports.kpis()
@@ -277,7 +278,7 @@ class ReportService:
             SheetData("Age and sex", ("Age band", "Male", "Female", "Total"),
                       [(band, m, f, m + f) for band, m, f in bands]),
             SheetData("Zones", ("Zone", "Households", "Residents", "Male", "Female"), [
-                (z.zone_name, z.household_count, z.inhabitant_count, z.male_count,
+                (z.label, z.household_count, z.inhabitant_count, z.male_count,
                  z.female_count) for z in self._reports.zones()]),
             SheetData("Civil status", ("Civil status", "Residents"), [
                 (c.marital_status, c.inhabitant_count) for c in self._reports.civil_status()]),

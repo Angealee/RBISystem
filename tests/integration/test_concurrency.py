@@ -64,7 +64,7 @@ def test_opposite_transfers_do_not_deadlock(sign_in):
 
     def swing(services, record_id, homes):
         for turn in range(8):
-            services.inhabitants.transfer(record_id, homes[turn % 2], "Son")
+            services.inhabitants.transfer(record_id, homes[turn % 2], "Daughter")
 
     errors = _together(
         lambda: swing(first, one, (right, left)),

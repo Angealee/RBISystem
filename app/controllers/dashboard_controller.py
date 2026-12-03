@@ -47,7 +47,7 @@ class DashboardController(PageController):
         self.page.set_chart(
             "zones", chart_renderer.zone_chart(data.zones, theme),
             ("Zone", "Households", "Residents"),
-            [(z.zone_name, z.household_count, z.inhabitant_count) for z in data.zones])
+            [(z.label, z.household_count, z.inhabitant_count) for z in data.zones])
         self.page.set_chart(
             "civil", chart_renderer.civil_status_chart(data.civil, theme),
             ("Civil status", "Residents"),

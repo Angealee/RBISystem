@@ -132,7 +132,7 @@ def test_standard_user_screens(open_app):
     dialog = _press(residents, "add")
     assert dialog.submit_button.text() == "Submit for approval"
     _choose_household(dialog, f"ST-{suffix}")
-    _fill_person(dialog.fields, "Queued" + suffix, "Son")
+    _fill_person(dialog.fields, "Queued" + suffix, "Daughter")
     _submit(residents, "sent to the Administrator")
     assert residents.page.action_buttons["purge"].isHidden()
 

@@ -36,12 +36,13 @@ The Administrator also sees accounts, failed sign-ins in the last 24 hours, **ch
 
 ## 4. Households
 
-*Households → Register household.* Enter the household number (one is suggested), house number, street, zone and, if used, sitio. Tick **Add the household head now** to enter the head at once.
+*Households → Register household.* Enter the household number (one is suggested), house number and street, plus the zone and sitio if your area uses them. Tick **Add the household head now** to enter the head at once. For a date of birth, type it as YYYY-MM-DD or use the calendar button in the field. A field with a problem is marked in red as soon as you leave it. A person under 18 can only be recorded as Single. If a Son or Daughter is not younger than the head, or a Father or Mother not older, you are asked to check; saving the same entries again keeps them. A household without a head can get one later: select it and choose **Add head** (also in the *Members* window).
 
 | Button | What it does |
 |---|---|
 | Edit | Change the household's details |
 | Members | List the members; **Set as head** changes the household head (you say what the former head becomes) |
+| Add head | Shown for a household without a head: enter the new person as its head |
 | Archive | Hides the household. It must have no active members first |
 | Restore | Brings an archived record back (choose *Archived records* in the filter) |
 | Delete permanently | Administrator only, archived records only, needs your password. Cannot be undone |
@@ -65,6 +66,19 @@ The Administrator sees *Registrations (n)* in the menu when requests are waiting
 ## 7. Address and Explorer
 
 *Address → Streets, Zones, Sitios:* the Administrator can add, rename and delete. A name that households still use cannot be deleted. *Address → Explorer* shows the barangay as a tree: zone, sitio, street, household, resident, with the number of residents at each level.
+
+### Adding branches to the Explorer
+
+The Explorer cannot be typed into. It draws itself from households, in the order barangay, zone, sitio, street, household, resident.
+
+1. **Add the address names** (Administrator): open *Address*, choose *Streets*, *Zones* or *Sitios*, press **+ Add street** (or zone, or sitio), type the name and save. Zones and sitios are optional.
+2. **Register a household** that uses them: *Households* → **+ Register household**. Enter the household and house numbers, choose the street, and the zone and sitio if there are any. Save.
+3. **Add its people:** *Residents* → **+ Add resident**, choose the household and fill in the details. The first can be the head (also *Households* → **··· More** → **Add head**).
+4. **See it:** *Address* → *Explorer* → **Reload**.
+
+A name appears only once a household uses it. A household without a zone is listed under "(no zone)", and without a sitio under "(no sitio)". The counts above the tree count branches, so a sitio used in two zones is counted twice.
+
+The system holds **one barangay**, the top of the tree. Its name is set by the database administrator (see the installation guide); a second barangay cannot be added.
 
 ## 8. Reports
 

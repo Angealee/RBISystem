@@ -14,6 +14,7 @@ from app.algorithms.sorting import merge_sort, quick_sort
 from app.core.database import Database
 from app.core.permissions import Permission
 from app.models.listings import ExplorerResult, ExplorerRow
+from app.models.reports import NO_ZONE
 from app.repositories.barangay_repository import BarangayRepository
 from app.repositories.insights_repository import InsightsRepository
 from app.services.access_service import AccessService
@@ -54,7 +55,8 @@ def build_tree(barangay: str, rows: tuple[ExplorerRow, ...]) -> Tree:
         return node
 
     for row in rows:
-        zone = child(root, ("zone", row.zone_id), row.zone_name, "zone", row.zone_id)
+        zone = child(root, ("zone", row.zone_id), row.zone_name or NO_ZONE, "zone",
+                     row.zone_id)
         sitio_key = row.sitio_id or 0
         sitio = child(zone, ("sitio", row.zone_id, sitio_key), row.sitio_name or NO_SITIO,
                       "sitio", row.sitio_id)

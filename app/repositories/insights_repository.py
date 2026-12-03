@@ -51,7 +51,7 @@ class InsightsRepository(BaseRepository):
             "i.id AS inhabitant_id, i.last_name, i.first_name, i.middle_name, "
             "i.relationship_to_head "
             "FROM households h "
-            "JOIN zone z ON z.id = h.zone_id "
+            "LEFT JOIN zone z ON z.id = h.zone_id "
             "JOIN streets s ON s.id = h.street_id "
             "LEFT JOIN sitio st ON st.id = h.sitio_id "
             "LEFT JOIN inhabitants i ON i.household_id = h.id AND i.archived_at IS NULL "

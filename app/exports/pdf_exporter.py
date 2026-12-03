@@ -29,7 +29,7 @@ from reportlab.platypus import (
 )
 
 from app.exports.common import PRIVACY_LINES, ReportHeader
-from app.models.reports import DashboardKpis, ResidentRecord, ZoneCount
+from app.models.reports import NO_ZONE, DashboardKpis, ResidentRecord, ZoneCount
 
 FONT, FONT_BOLD = "DejaVu", "DejaVu-Bold"
 CHUNK_ROWS = 280   # rows per table; reportlab slows down sharply on one huge table
@@ -247,7 +247,7 @@ def by_zone(path: Path, header: ReportHeader, residents: Sequence[ResidentRecord
     """
     styles = _styles()
     story = [text(header.title, styles["title"]),
-             text(f"{len(residents):,} residents in {len(zones)} zones.", styles["muted"])]
+             text(f"{len(residents):,} residents in {sum(1 for z in zones if z.zone_name)} zones.", styles["muted"])]
     totals = {zone.zone_name: zone for zone in zones}
     widths = [22, 62, 12, 10, 20, 54]
     scale = (210 - 30) / sum(widths)
@@ -262,7 +262,7 @@ def by_zone(path: Path, header: ReportHeader, residents: Sequence[ResidentRecord
         zone = totals.get(zone_name)
         story.append(CondPageBreak(60 * mm))
         households = f", {zone.household_count:,} households" if zone else ""
-        story.append(text(f"{zone_name}: {end - start:,} residents{households}",
+        story.append(text(f"{zone_name or NO_ZONE}: {end - start:,} residents{households}",
                           styles["heading"]))
         rows = [[text(label, styles["head"]) for label in labels]]
         for person in residents[start:end]:
@@ -329,7 +329,7 @@ def summary(path: Path, header: ReportHeader, kpis: DashboardKpis, zones: Sequen
     rows = [[text(label, styles["head"]) for label in
              ("Zone", "Households", "Residents", "Male", "Female")]]
     for zone in zones:
-        rows.append([text(zone.zone_name, styles["small"])] + [
+        rows.append([text(zone.label, styles["small"])] + [
             text(f"{value:,}", styles["small"]) for value in (
                 zone.household_count, zone.inhabitant_count, zone.male_count, zone.female_count)])
     story.append(Table(rows, colWidths=[70 * mm] + [27.5 * mm] * 4, repeatRows=1,

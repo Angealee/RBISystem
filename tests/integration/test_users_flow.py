@@ -163,7 +163,7 @@ def _queue_a_registration(open_app, admin, last_name):
     residents = go(staff_app, "inhabitants")
     dialog = press(residents, "add")
     choose_household(dialog, number)
-    fill_person(dialog.fields, last_name, "Son")
+    fill_person(dialog.fields, last_name, "Daughter")
     submit(residents, "sent to the Administrator")
     return staff_app
 

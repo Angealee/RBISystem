@@ -218,7 +218,7 @@ CREATE TABLE households (
     household_number VARCHAR(50) NOT NULL,
     house_no         VARCHAR(50) NOT NULL,
     street_id        BIGINT UNSIGNED NOT NULL,
-    zone_id          BIGINT UNSIGNED NOT NULL,
+    zone_id          BIGINT UNSIGNED NULL,
     sitio_id         BIGINT UNSIGNED NULL,
 
     archived_at      DATETIME NULL,

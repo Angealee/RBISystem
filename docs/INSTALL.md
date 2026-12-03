@@ -55,6 +55,14 @@ Open PowerShell in the release folder.
 
 5. Sign in, open **Address**, and replace the sample zones, sitios and streets with the real ones.
 
+## Updating an existing database
+
+After installing a newer version over one that already holds records, run this once. It writes a backup to `backups\` first and keeps every record.
+
+```powershell
+.\RBISetup\RBISetup.exe upgrade
+```
+
 ## Checking the installation
 
 ```powershell

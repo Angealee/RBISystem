@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 from app.models.listings import LookupItem, LookupKind
 from app.views.records_page import MessageLine
 from app.views.widgets.action_bar import ActionBar
+from app.views.widgets.empty_state import EmptyState
 from app.views.widgets.info_button import InfoButton
 from app.views.widgets.record_table import Column, RecordTable
 from app.views.widgets.segmented import segmented_tabs
@@ -134,6 +135,22 @@ class ExplorerTab(QWidget):
         self.tree.setHeaderLabels(["Address"])
         self.tree.setUniformRowHeights(True)
         layout.addWidget(self.tree, 1)
+        self.empty = EmptyState(self.tree.viewport())
+        self.empty.describe(
+            "No households yet",
+            "The tree is built from households: a zone, sitio or street appears here once a "
+            "household uses it. Register one under Households.")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._place_empty()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._place_empty()
+
+    def _place_empty(self) -> None:
+        self.empty.setGeometry(self.tree.viewport().rect())
 
     def set_result(self, result) -> None:
         """Summary: Draw the tree (parents before children) and the level counts."""
@@ -150,6 +167,8 @@ class ExplorerTab(QWidget):
             items[id(node)] = item
         self.tree.expandToDepth(1)
         self.tree.setUpdatesEnabled(True)
+        self.empty.setVisible(not result.tree.root.children)
+        self._place_empty()
         self._show_counts(
             [f"{PLURALS[name]} {count:,}" for name, count in
              zip(result.level_names, result.level_counts)])

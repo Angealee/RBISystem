@@ -160,10 +160,10 @@ def _horizontal_bars(labels: list[str], values: list[int], theme: ChartTheme,
 def zone_chart(rows: Sequence[ZoneCount], theme_name: str = "light") -> bytes:
     """Summary: Residents per zone, largest first (the smallest are folded into "Other")."""
     theme = _theme(theme_name)
-    ranked = sorted(rows, key=lambda row: (-row.inhabitant_count, row.zone_name))
+    ranked = sorted(rows, key=lambda row: (-row.inhabitant_count, row.label))
     if not ranked or not sum(row.inhabitant_count for row in ranked):
         return _empty(theme)
-    labels = [row.zone_name for row in ranked[:MAXIMUM_ZONES_SHOWN]]
+    labels = [row.label for row in ranked[:MAXIMUM_ZONES_SHOWN]]
     values = [row.inhabitant_count for row in ranked[:MAXIMUM_ZONES_SHOWN]]
     rest = ranked[MAXIMUM_ZONES_SHOWN:]
     if rest:

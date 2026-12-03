@@ -13,6 +13,7 @@ from app.models.inhabitant import Inhabitant
 from app.models.listings import AddressChoices, HouseholdListItem, LookupItem
 from app.utils.validators import LIMITS
 from app.views.dialogs.resident_dialog import ResidentFields
+from app.views.widgets.field_marks import check_on_leave
 from app.views.widgets.form_dialog import FormDialog, select_data
 from app.views.widgets.record_table import Column, RecordTable
 
@@ -55,11 +56,13 @@ class HouseholdDialog(FormDialog):
         self.house_no = QLineEdit()
         self.house_no.setMaxLength(LIMITS["house_no"])
         self.street = _lookup_box(choices.streets, "Select a street…")
-        self.zone = _lookup_box(choices.zones, "Select a zone…")
+        self.zone = _lookup_box(choices.zones, "None")
         self.sitio = _lookup_box(choices.sitios, "None")
         self.add_row(("Household number", self.number), ("House number", self.house_no))
-        self.add_row(("Street", self.street), ("Zone", self.zone))
+        self.add_row(("Street", self.street), ("Zone (optional)", self.zone))
         self.add_row(("Sitio (optional)", self.sitio))
+        check_on_leave(self.number, "household_number")
+        check_on_leave(self.house_no, "house_no")
         if record is not None:
             self.number.setText(record.household_number)
             self.house_no.setText(record.house_no)
@@ -127,6 +130,7 @@ class HouseholdMembersDialog(FormDialog):
     """Lists the active members and lets an authorised user name the head."""
 
     set_head_requested = Signal()
+    add_head_requested = Signal()
 
     def __init__(
         self,
@@ -134,6 +138,7 @@ class HouseholdMembersDialog(FormDialog):
         members: Sequence[Inhabitant],
         can_set_head: bool,
         parent: QWidget | None = None,
+        can_add_head: bool = False,
     ) -> None:
         super().__init__(
             f"Household {summary.household_number}", None, parent, width=720)
@@ -141,25 +146,36 @@ class HouseholdMembersDialog(FormDialog):
             f"{summary.house_no} {summary.street_name}", summary.sitio_name,
             summary.zone_name) if part)
         self.add_note(address)
+        self.no_head_note = self.add_note("This household has no head yet.")
         self.table = RecordTable(MEMBER_COLUMNS)
         self.table.setMinimumHeight(240)
         self.body.addWidget(self.table, 1)
 
+        row = QHBoxLayout()
+        self.add_head_button: QPushButton | None = None
+        if can_add_head:
+            self.add_head_button = QPushButton("Add head")
+            self.add_head_button.setAutoDefault(False)
+            self.add_head_button.clicked.connect(self._request_new_head)
+            row.addWidget(self.add_head_button)
         self.head_button: QPushButton | None = None
         if can_set_head:
-            row = QHBoxLayout()
             self.head_button = QPushButton("Set as head")
             self.head_button.setAutoDefault(False)
             self.head_button.clicked.connect(self._request_head)
             row.addWidget(self.head_button)
-            row.addStretch()
-            self.body.addLayout(row)
             self.table.selection_changed.connect(self._update_button)
+        row.addStretch()
+        self.body.addLayout(row)
         self.set_members(members)
 
     def set_members(self, members: Sequence[Inhabitant]) -> None:
         """Summary: Replace the member list."""
         self.table.set_rows(members)
+        headless = all(member.relationship_to_head != "Head" for member in members)
+        self.no_head_note.setVisible(headless)
+        if self.add_head_button is not None:
+            self.add_head_button.setVisible(headless)
 
     def _update_button(self) -> None:
         member = self.table.selected()
@@ -168,3 +184,6 @@ class HouseholdMembersDialog(FormDialog):
 
     def _request_head(self) -> None:
         self.set_head_requested.emit()
+
+    def _request_new_head(self) -> None:
+        self.add_head_requested.emit()

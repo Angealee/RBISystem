@@ -9,10 +9,11 @@ from PySide6.QtWidgets import QComboBox, QLineEdit
 from app.models.listings import AddressChoices, HouseholdOption, LookupItem
 from app.views.dialogs.household_dialog import HouseholdDialog, head_area_height
 from app.views.dialogs.resident_dialog import (
-    ResidentDialog, chosen_household, household_box, parse_date,
+    ResidentDialog, chosen_household, household_box,
 )
 from app.views.households_page import HouseholdsPage
 from app.views.theme import ThemeManager
+from app.views.widgets.date_field import parse_date
 from app.views.widgets.form_dialog import select_data
 from app.views.widgets.record_table import Column, Pager, RecordTable
 

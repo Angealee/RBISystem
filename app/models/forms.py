@@ -13,7 +13,7 @@ class HouseholdForm:
     household_number: str
     house_no: str
     street_id: int | None
-    zone_id: int | None
+    zone_id: int | None = None
     sitio_id: int | None = None
 
 

@@ -117,23 +117,23 @@ def test_transfer(admin):
     move = admin.inhabitants.transfer
 
     with pytest.raises(ValidationError, match="already belongs"):
-        move(mover.record_id, source, "Son")
+        move(mover.record_id, source, "Daughter")
     with pytest.raises(ValidationError, match="already has a head"):
         move(mover.record_id, target, "Head")
     with pytest.raises(ValidationError, match="Choose the new household"):
-        move(mover.record_id, None, "Son")
-    move(mover.record_id, target, "Brother")
+        move(mover.record_id, None, "Daughter")
+    move(mover.record_id, target, "Sister")
 
     moved = admin.inhabitants.get(mover.record_id)
     assert (moved.household_id, moved.member_number, moved.relationship_to_head.value) == (
-        target, 3, "Brother")
+        target, 3, "Sister")
     latest = admin.history.record_history("inhabitants", moved.id)[0]
     assert (latest.old_values["household_id"], latest.new_values["household_id"]) == (
         source, target)
     empty = _household(admin)
     admin.households.archive(empty, "unused")
     with pytest.raises(ValidationError, match="archived"):
-        move(moved.id, empty, "Son")
+        move(moved.id, empty, "Daughter")
 
 
 def test_archive_and_restore(admin):
@@ -145,7 +145,7 @@ def test_archive_and_restore(admin):
     with pytest.raises(ValidationError, match="archived"):
         admin.inhabitants.update(head.record_id, resident_form())
     with pytest.raises(ValidationError, match="archived"):
-        admin.inhabitants.transfer(head.record_id, _household(admin), "Son")
+        admin.inhabitants.transfer(head.record_id, _household(admin), "Daughter")
 
     _, successor = _add(admin, household_id, relationship_to_head="Head")
     with pytest.raises(ValidationError, match="new head"):

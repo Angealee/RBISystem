@@ -26,11 +26,12 @@ from app.services.access_service import AccessService
 from app.services.auth_service import AuthService
 from app.services.db_errors import translated_errors
 from app.services.record_rules import (
-    ensure_current, ensure_new_person, ensure_not_similar, fetch_page, locked_active_household,
-    prepared_query,
+    ensure_confirmed, ensure_current, ensure_new_person, ensure_not_similar, fetch_page,
+    locked_active_household, prepared_query,
 )
 from app.utils.validators import (
-    validate_household, validate_reason, validate_relationship, validate_resident,
+    age_order_wrong, relationship_problem, validate_household, validate_reason,
+    validate_relationship, validate_resident,
 )
 
 DEFAULT_SORT = "number"
@@ -211,6 +212,7 @@ class HouseholdService:
     def set_head(
         self, household_id: int, inhabitant_id: int,
         previous_head_relationship: str = Relationship.OTHER_RELATIVE.value,
+        confirmed: bool = False,
     ) -> None:
         """Summary: Make a member the household head.
 
@@ -236,6 +238,15 @@ class HouseholdService:
                 if current is not None:
                     if current.id == inhabitant_id:
                         raise ValidationError("This member is already the head.")
+                    problem = relationship_problem(
+                        previous_head_relationship, current.sex.value)
+                    if problem:
+                        raise ValidationError(problem)
+                    if age_order_wrong(previous_head_relationship, current.date_of_birth,
+                                       member.date_of_birth):
+                        ensure_confirmed([
+                            "Relationship of the former head: the ages do not fit "
+                            f"{previous_head_relationship} of the new head."], confirmed)
                     self._inhabitants.set_relationship(current.id, previous_head_relationship)
                 self._inhabitants.set_relationship(inhabitant_id, Relationship.HEAD.value)
 

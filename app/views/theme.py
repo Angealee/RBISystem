@@ -196,6 +196,10 @@ QLineEdit, QPlainTextEdit {{
 }}
 QLineEdit:focus, QPlainTextEdit:focus {{ border: 2px solid {focus}; padding: 6px 10px; }}
 QLineEdit:disabled {{ color: {muted}; background: {background}; }}
+/* The icons inside a field (calendar, clear) are not ordinary buttons. */
+QLineEdit QToolButton, QLineEdit QToolButton:hover, QLineEdit QToolButton:focus {{
+    background: transparent; border: none; padding: 0; min-height: 0;
+}}
 QLineEdit[invalid="true"] {{ border: 2px solid {danger}; padding: 6px 10px; }}
 QComboBox {{
     background: {input_background}; border: 1px solid {border_strong}; border-radius: 8px;
@@ -332,6 +336,11 @@ QTableView::indicator:unchecked {{ image: url("{check_off_image}"); }}
 QTableView::indicator:checked {{ image: url("{check_on_image}"); }}
 QTableView::indicator:checked:disabled {{ image: url("{check_disabled_image}"); }}
 
+/* ---- Calendar of the date field ---- */
+QCalendarWidget QTableView {{ border: none; border-radius: 0; }}
+QCalendarWidget QTableView::item {{ padding: 0; border: none; }}
+QCalendarWidget QAbstractItemView:disabled {{ color: {border_strong}; }}
+
 /* ---- Progress, scroll bars, tabs, status bar ---- */
 QProgressBar {{ background: {border}; border: none; border-radius: 3px; }}
 QProgressBar::chunk {{ border-radius: 3px; background: {danger}; }}
@@ -422,7 +431,7 @@ def build_stylesheet(theme: str) -> str:
 
 
 def icon_names() -> list[str]:
-    """Summary: The line icons that are bundled (sidebar only, by design)."""
+    """Summary: The line icons that are bundled (the sidebar and the date field)."""
     return sorted(path.stem for path in ICONS.glob("*.svg"))
 
 
